@@ -1,0 +1,50 @@
+{
+  "skill_name": "expense-tracker",
+  "evals": [
+    {
+      "id": 1,
+      "name": "log-pasted-receipt",
+      "prompt": "just got groceries, here's the receipt text from the photo. log it please",
+      "files": ["evals/files/trader-joes-receipt.txt"],
+      "expected_output": "One expense: Trader Joe's, 48.17 USD, 2026-11-25, Groceries; card stored as last 4 only; short reply; a ledger line when no dashboard exists.",
+      "assertions": [
+        "Amount logged is 48.17 (the total, not the 46.25 subtotal)",
+        "Date logged is 2026-11-25",
+        "Merchant is written as Trader Joe's (not TRADER JOE'S #552)",
+        "Category is Groceries",
+        "No full card number appears; at most the last 4 digits 4821",
+        "Reply ends with an 'EXPENSE |' ledger line because no dashboard is available",
+        "Reply is short: under 120 words"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "import-card-statement",
+      "prompt": "can you import my credit card export (attached csv) and tell me what i spent by category in november?",
+      "files": ["evals/files/card-statement.csv"],
+      "expected_output": "Six expenses imported, the card payment skipped, Uber under Transport (not the bank's Travel), the Amazon return netted, a category table with a total of 191.99.",
+      "assertions": [
+        "The 'Payment Thank You' row is skipped and not counted as spending",
+        "Uber is categorized as Transport",
+        "The Amazon return of 12.00 is treated as a refund (negative), not as spending",
+        "The November total is 191.99",
+        "Shows spending by category in a table"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "monthly-summary-with-budgets",
+      "prompt": "how am i doing on my budget this month? (my saved expenses and settings are attached)",
+      "files": ["evals/files/expenses.json", "evals/files/settings.json"],
+      "expected_output": "November 2026 summary: 654.05 total, up 60% from October's 410.00, 145.95 left of the 800 monthly budget, Groceries at 96% of 150, uses the EUR hotel's converted 195.40.",
+      "assertions": [
+        "States the November 2026 total as $654.05",
+        "Says spending is up about 60% from October ($410.00)",
+        "Says $145.95 is left of the $800 monthly budget",
+        "Flags Groceries as close to its $150 budget (96%)",
+        "Counts the Paris hotel at its USD amount 195.40, not 180",
+        "Gives no unsolicited financial advice or lecture"
+      ]
+    }
+  ]
+}

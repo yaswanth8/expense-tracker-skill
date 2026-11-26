@@ -1,0 +1,119 @@
+[
+ {
+  "date": "2026-11-02",
+  "merchant": "Whole Foods",
+  "amount": 82.11,
+  "currency": "USD",
+  "category": "Groceries",
+  "source": "csv",
+  "created": "2026-11-26T01:04:09Z",
+  "id": "2026-11-02-whole-foods-8211"
+ },
+ {
+  "date": "2026-11-03",
+  "merchant": "Uber",
+  "amount": 23.4,
+  "currency": "USD",
+  "category": "Transport",
+  "source": "csv",
+  "created": "2026-11-26T01:04:09Z",
+  "id": "2026-11-03-uber-2340"
+ },
+ {
+  "date": "2026-11-06",
+  "merchant": "Amazon",
+  "amount": 34.99,
+  "currency": "USD",
+  "category": "Shopping",
+  "source": "csv",
+  "created": "2026-11-26T01:04:09Z",
+  "id": "2026-11-06-amazon-3499"
+ },
+ {
+  "date": "2026-11-08",
+  "merchant": "Netflix",
+  "amount": 15.49,
+  "currency": "USD",
+  "category": "Subscriptions",
+  "source": "csv",
+  "created": "2026-11-26T01:04:09Z",
+  "id": "2026-11-08-netflix-1549"
+ },
+ {
+  "date": "2026-11-09",
+  "merchant": "Shell",
+  "amount": 48.0,
+  "currency": "USD",
+  "category": "Transport",
+  "source": "csv",
+  "created": "2026-11-26T01:04:09Z",
+  "id": "2026-11-09-shell-4800"
+ },
+ {
+  "date": "2026-11-12",
+  "merchant": "Amazon",
+  "amount": -12.0,
+  "currency": "USD",
+  "category": "Shopping",
+  "source": "csv",
+  "created": "2026-11-26T01:04:09Z",
+  "id": "2026-11-12-amazon-r1200"
+ },
+ {
+  "date": "2026-11-15",
+  "merchant": "Trader Joe's",
+  "amount": 61.3,
+  "currency": "USD",
+  "category": "Groceries",
+  "id": "2026-11-15-trader-joes-6130"
+ },
+ {
+  "date": "2026-11-18",
+  "merchant": "Chipotle",
+  "amount": 16.36,
+  "currency": "USD",
+  "category": "Dining",
+  "id": "2026-11-18-chipotle-1636"
+ },
+ {
+  "date": "2026-11-21",
+  "merchant": "Delta Air Lines",
+  "amount": 189,
+  "currency": "USD",
+  "category": "Travel",
+  "id": "2026-11-21-delta-air-lines-18900"
+ },
+ {
+  "date": "2026-10-05",
+  "merchant": "Whole Foods",
+  "amount": 120,
+  "currency": "USD",
+  "category": "Groceries",
+  "id": "2026-10-05-whole-foods-12000"
+ },
+ {
+  "date": "2026-10-09",
+  "merchant": "Uber",
+  "amount": 40,
+  "currency": "USD",
+  "category": "Transport",
+  "id": "2026-10-09-uber-4000"
+ },
+ {
+  "date": "2026-10-20",
+  "merchant": "Starbucks (gift cards)",
+  "amount": 250.0,
+  "currency": "USD",
+  "category": "Dining",
+  "id": "2026-10-20-starbucks-gift-cards-25000"
+ },
+ {
+  "date": "2026-11-10",
+  "merchant": "Hotel Le Marais",
+  "amount": 180,
+  "currency": "EUR",
+  "home": 195.4,
+  "category": "Travel",
+  "id": "2026-11-10-hotel-le-marais-18000"
+ }
+]

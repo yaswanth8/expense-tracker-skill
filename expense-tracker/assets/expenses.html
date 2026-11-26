@@ -1,0 +1,355 @@
+<title>Expenses</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: a ledger. Month header with four numbers, where the money went (categories), when (days), then every line. */
+:root {
+  --bg: #f6f4ef; --surface: #fffdf8; --fg: #1d1b16; --muted: #6b665b; --line: #e4dfd3;
+  --accent: #2f4fb3; --accent-soft: #e5eafa; --good: #1f7a4d; --good-soft: #e2f3ea;
+  --bad: #b42318; --bad-soft: #fde8e6; --track: #ece8de;
+  --display: "Manrope", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #13141a; --surface: #1b1d24; --fg: #eceae4; --muted: #a09c92; --line: #2d303a;
+  --accent: #8ea6ff; --accent-soft: #232b4a; --good: #5fd39a; --good-soft: #15301f;
+  --bad: #ff8a7a; --bad-soft: #3a1915; --track: #262934; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #13141a; --surface: #1b1d24; --fg: #eceae4; --muted: #a09c92; --line: #2d303a;
+  --accent: #8ea6ff; --accent-soft: #232b4a; --good: #5fd39a; --good-soft: #15301f;
+  --bad: #ff8a7a; --bad-soft: #3a1915; --track: #262934; color-scheme: dark }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--display); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 48px }
+main { max-width: 1040px; margin: 0 auto; display: grid; gap: 24px }
+h1 { font-size: 1.9rem; margin: 0; letter-spacing: -0.02em; font-weight: 800 }
+h2 { font-size: 0.82rem; margin: 0; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700 }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px }
+.sub { color: var(--muted); margin: 2px 0 0; font-size: 0.9rem }
+.monthnav { display: flex; align-items: center; gap: 6px }
+.monthnav b { font-size: 1.05rem; min-width: 9.5em; text-align: center; font-weight: 700 }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0 }
+.stat b { display: block; font-family: var(--mono); font-size: 1.45rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; overflow-wrap: anywhere }
+.stat span { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600 }
+.stat small { display: block; font-size: 0.78rem; color: var(--muted) }
+.up { color: var(--bad) } .down { color: var(--good) }
+.note { padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); border: 1px solid var(--line) }
+.grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 16px }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; align-content: start; min-width: 0 }
+.cats { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
+.cat { display: grid; gap: 4px }
+.cat-row { display: flex; justify-content: space-between; gap: 8px; font-size: 0.9rem }
+.cat-row .amt { font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap }
+.bar { position: relative; height: 8px; border-radius: 4px; background: var(--track); overflow: visible }
+.bar i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--accent) }
+.bar i.over { background: var(--bad) }
+.bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--fg); opacity: .55; text-decoration: none }
+.cat small { color: var(--muted); font-size: 0.76rem }
+.cat small.over { color: var(--bad); font-weight: 600 }
+svg.days { width: 100%; height: 140px; display: block }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem }
+th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line) }
+td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle }
+td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap }
+td.date { font-family: var(--mono); color: var(--muted); white-space: nowrap; font-size: 0.82rem }
+td.m { min-width: 0; overflow-wrap: anywhere }
+td.m small { display: block; color: var(--muted); font-size: 0.76rem }
+td.refund { color: var(--good) }
+.show-s { display: none }
+.tablewrap { overflow-x: auto; margin: 0 -4px }
+button, select, input { font: inherit; font-size: 0.88rem; color: var(--fg) }
+button { border-radius: 6px; border: 1px solid var(--line); background: var(--surface); padding: 6px 10px; cursor: pointer }
+button:hover { border-color: var(--accent) }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 700 }
+button.icon { padding: 4px 9px; line-height: 1 }
+button.danger { color: var(--bad) }
+button:disabled { opacity: .5; cursor: default }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+input, select { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 7px 9px; min-width: 0 }
+td select { padding: 4px 6px; font-size: 0.82rem; max-width: 150px }
+input.num { font-family: var(--mono) }
+.form { display: grid; grid-template-columns: 1fr 2fr 1fr 1.3fr auto; gap: 8px; align-items: end }
+label { display: grid; gap: 4px; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; min-width: 0 }
+.budgets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
+.hint { font-size: 0.82rem; color: var(--muted); margin: 0 }
+.empty { border: 1px dashed var(--line); border-radius: 10px; padding: 24px; text-align: center; color: var(--muted) }
+.empty code { font-family: var(--mono); background: var(--bg); padding: 1px 5px; border-radius: 4px; color: var(--fg) }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 0.85rem; z-index: 5 }
+details summary { cursor: pointer; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted) }
+@media (max-width: 760px) {
+  .stats { grid-template-columns: 1fr 1fr } .grid2 { grid-template-columns: 1fr }
+  .form { grid-template-columns: 1fr 1fr } .form label.wide { grid-column: 1 / -1 }
+  th.hide-s, td.hide-s { display: none } .show-s { display: block !important }
+  td.date { font-size: 0.75rem } td { padding: 8px 4px }
+}
+</style>
+
+<main>
+  <header class="top">
+    <div>
+      <h1>Expenses</h1>
+      <p class="sub">Send Claude a receipt or say "spent $12 on lunch". It lands here.</p>
+    </div>
+    <nav class="monthnav" aria-label="Month">
+      <button class="icon" id="prev" aria-label="Previous month">‹</button>
+      <b id="month" aria-live="polite">–</b>
+      <button class="icon" id="next" aria-label="Next month">›</button>
+    </nav>
+  </header>
+
+  <section class="stats" aria-label="This month">
+    <div class="stat"><span>Spent</span><b id="s-total">–</b><small id="s-count">&nbsp;</small></div>
+    <div class="stat"><span>vs last month</span><b id="s-change">–</b><small id="s-last">&nbsp;</small></div>
+    <div class="stat"><span>Per day</span><b id="s-day">–</b><small id="s-days">&nbsp;</small></div>
+    <div class="stat"><span>Budget left</span><b id="s-budget">–</b><small id="s-budget-of">Set one below</small></div>
+  </section>
+
+  <div class="note" id="status" hidden></div>
+
+  <div class="grid2">
+    <section class="panel" aria-labelledby="h-cats">
+      <h2 id="h-cats">Where it went</h2>
+      <ul class="cats" id="cats"></ul>
+    </section>
+    <section class="panel" aria-labelledby="h-days">
+      <h2 id="h-days">By day</h2>
+      <div id="days"></div>
+      <p class="hint" id="days-hint"></p>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="h-list">
+    <div class="toolbar">
+      <h2 id="h-list">Every expense</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="q" type="search" placeholder="Search merchant or note" aria-label="Search expenses">
+        <select id="fcat" aria-label="Filter by category"><option value="">All categories</option></select>
+      </div>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Date</th><th>Merchant</th><th class="hide-s">Category</th><th class="num">Amount</th><th><span hidden>Actions</span></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="empty" hidden>
+      <p><strong>Nothing logged for this month.</strong></p>
+      <p>Send Claude a receipt photo, paste an order email, or type <code>spent 18.40 at Chipotle yesterday</code>.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-add" id="add-panel">
+    <h2 id="h-add">Add an expense</h2>
+    <form class="form" id="add-form">
+      <label>Date<input id="a-date" type="date" required></label>
+      <label class="wide">Merchant<input id="a-merchant" required placeholder="Trader Joe's" maxlength="80"></label>
+      <label>Amount<input id="a-amount" class="num" type="number" step="0.01" required placeholder="0.00"></label>
+      <label>Category<select id="a-cat"></select></label>
+      <button class="primary" type="submit" id="a-btn">Add</button>
+    </form>
+    <p class="hint">Use a minus sign for a refund. Amounts are in your home currency.</p>
+  </section>
+
+  <section class="panel" id="settings-panel">
+    <details id="settings">
+      <summary>Budgets and currency</summary>
+      <form id="set-form" style="display:grid;gap:12px;margin-top:12px">
+        <div class="budgets">
+          <label>Home currency<input id="b-cur" maxlength="3" placeholder="USD" autocapitalize="characters"></label>
+          <label>Monthly budget<input id="b-month" class="num" type="number" min="0" step="1" placeholder="Optional"></label>
+        </div>
+        <div class="budgets" id="b-cats"></div>
+        <div><button class="primary" type="submit" id="b-btn">Save</button></div>
+        <p class="hint">Leave a category blank for no budget. Claude reports over-budget categories first in your summaries.</p>
+      </form>
+    </details>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+  const CATS = ['Groceries', 'Dining', 'Transport', 'Shopping', 'Bills', 'Housing', 'Health', 'Entertainment',
+    'Subscriptions', 'Travel', 'Personal care', 'Education', 'Gifts & giving', 'Fees', 'Other'];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const $ = (id) => document.getElementById(id);
+  let db = null, expenses = [], settings = {}, canWrite = true, month = null, loaded = false;
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` };
+  const cur = () => (settings.currency || expenses.find(e => e.currency)?.currency || 'USD').toUpperCase();
+  const fmt = (n) => {
+    if (typeof n !== 'number' || !isFinite(n)) return '–';
+    try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur(), maximumFractionDigits: 2 }).format(n) }
+    catch { return n.toFixed(2) }
+  };
+  const val = (e) => { const v = Number(e.home ?? e.amount); return isFinite(v) ? v : 0 };
+  const shiftMonth = (m, by) => { let [y, mo] = m.split('-').map(Number); mo += by; while (mo < 1) { mo += 12; y-- } while (mo > 12) { mo -= 12; y++ } return `${y}-${pad(mo)}` };
+  const label = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+  const daysIn = (m) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e };
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2600) };
+  const status = (msg) => { const s = $('status'); s.textContent = msg || ''; s.hidden = !msg };
+  const slug = (s) => String(s).toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'expense';
+  const catOf = (e) => CATS.includes(e.category) ? e.category : 'Other';
+  const options = (sel, value, withAll) => { sel.replaceChildren(...(withAll ? [new Option('All categories', '')] : []), ...CATS.map(c => new Option(c, c))); sel.value = value ?? '' };
+
+  function render() {
+    if (!month) month = todayISO().slice(0, 7);
+    $('month').textContent = label(month);
+    $('next').disabled = month >= todayISO().slice(0, 7) && !expenses.some(e => (e.date || '') > `${month}-31`);
+    const inMonth = expenses.filter(e => (e.date || '').startsWith(month));
+    const last = expenses.filter(e => (e.date || '').startsWith(shiftMonth(month, -1)));
+    const total = inMonth.reduce((s, e) => s + val(e), 0), lastTotal = last.reduce((s, e) => s + val(e), 0);
+
+    // Headline numbers
+    $('s-total').textContent = fmt(total);
+    $('s-count').textContent = `${inMonth.length} expense${inMonth.length === 1 ? '' : 's'}`;
+    const ch = $('s-change');
+    if (lastTotal > 0) { const p = Math.round((total - lastTotal) / lastTotal * 100); ch.textContent = `${p > 0 ? '+' : ''}${p}%`; ch.className = p > 0 ? 'up' : p < 0 ? 'down' : '' }
+    else { ch.textContent = '–'; ch.className = '' }
+    $('s-last').textContent = lastTotal > 0 ? `${fmt(lastTotal)} in ${MONTHS[Number(shiftMonth(month, -1).slice(5)) - 1]}` : 'No data last month';
+    const isNow = month === todayISO().slice(0, 7);
+    const days = isNow ? new Date().getDate() : daysIn(month);
+    $('s-day').textContent = inMonth.length ? fmt(total / days) : '–';
+    $('s-days').textContent = isNow ? `over ${days} day${days === 1 ? '' : 's'} so far` : `over ${days} days`;
+    const mb = Number(settings.monthlyBudget) || 0, bl = $('s-budget');
+    if (mb) { bl.textContent = fmt(mb - total); bl.className = total > mb ? 'up' : ''; $('s-budget-of').textContent = total > mb ? `over ${fmt(mb)}` : `of ${fmt(mb)}` }
+    else { bl.textContent = '–'; bl.className = ''; $('s-budget-of').textContent = 'Set one below' }
+
+    // Categories, largest first, with budget markers
+    const byCat = {}; inMonth.forEach(e => byCat[catOf(e)] = (byCat[catOf(e)] || 0) + val(e));
+    const budgets = settings.budgets || {};
+    const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    Object.keys(budgets).forEach(c => { if (budgets[c] > 0 && !(c in byCat)) rows.push([c, 0]) });
+    const max = Math.max(1, ...rows.map(([c, v]) => Math.max(v, Number(budgets[c]) || 0)));
+    const ul = $('cats'); ul.replaceChildren();
+    if (!rows.length) ul.append(el('li', 'hint', 'Categories appear with the first expense.'));
+    rows.forEach(([c, v]) => {
+      const b = Number(budgets[c]) || 0, li = el('li', 'cat');
+      const r = el('div', 'cat-row'); r.append(el('span', null, c), el('span', 'amt', fmt(v)));
+      const bar = el('div', 'bar'); bar.setAttribute('role', 'img');
+      bar.setAttribute('aria-label', `${c}: ${fmt(v)}${b ? ` of ${fmt(b)} budget` : ''}`);
+      const fill = el('i', b && v > b ? 'over' : ''); fill.style.width = `${Math.max(0, v) / max * 100}%`; bar.append(fill);
+      if (b) { const m = el('u'); m.style.left = `calc(${b / max * 100}% - 1px)`; bar.append(m) }
+      li.append(r, bar);
+      const share = total > 0 ? Math.round(v / total * 100) : 0;
+      if (b) li.append(el('small', v > b ? 'over' : '', v > b ? `Over budget by ${fmt(v - b)}` : `${Math.round(v / b * 100)}% of ${fmt(b)} budget · ${share}% of spending`));
+      else li.append(el('small', '', `${share}% of spending`));
+      ul.append(li);
+    });
+
+    // Daily bars
+    const n = daysIn(month), perDay = Array(n).fill(0);
+    inMonth.forEach(e => { const d = Number((e.date || '').slice(8, 10)); if (d >= 1 && d <= n) perDay[d - 1] += val(e) });
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 310 140'); svg.setAttribute('class', 'days'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('role', 'img');
+    const top = Math.max(1, ...perDay), w = 310 / n;
+    const peak = perDay.indexOf(Math.max(...perDay));
+    svg.setAttribute('aria-label', inMonth.length ? `Daily spending in ${label(month)}; highest on day ${peak + 1}, ${fmt(perDay[peak])}` : 'No spending yet this month');
+    const base = document.createElementNS(NS, 'line'); base.setAttribute('x1', 0); base.setAttribute('x2', 310); base.setAttribute('y1', 130); base.setAttribute('y2', 130); base.setAttribute('stroke', 'var(--line)'); svg.append(base);
+    perDay.forEach((v, i) => {
+      if (v <= 0) return;
+      const h = Math.max(2, v / top * 122), r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', (i * w + w * 0.15).toFixed(2)); r.setAttribute('width', (w * 0.7).toFixed(2)); r.setAttribute('y', (130 - h).toFixed(2)); r.setAttribute('height', h.toFixed(2));
+      r.setAttribute('rx', 1.5); r.setAttribute('fill', i === peak ? 'var(--accent)' : 'var(--accent-soft)'); r.setAttribute('stroke', 'var(--accent)'); r.setAttribute('stroke-width', '0.6'); r.setAttribute('vector-effect', 'non-scaling-stroke');
+      const t = document.createElementNS(NS, 'title'); t.textContent = `${MONTHS[Number(month.slice(5)) - 1].slice(0, 3)} ${i + 1}: ${fmt(v)}`; r.append(t);
+      svg.append(r);
+    });
+    $('days').replaceChildren(svg);
+    $('days-hint').textContent = inMonth.length ? `Biggest day: ${MONTHS[Number(month.slice(5)) - 1].slice(0, 3)} ${peak + 1}, ${fmt(perDay[peak])}.` : '';
+
+    // Table
+    const q = $('q').value.trim().toLowerCase(), fc = $('fcat').value;
+    const list = inMonth.filter(e => (!fc || catOf(e) === fc) && (!q || `${e.merchant || ''} ${e.note || ''}`.toLowerCase().includes(q)))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || '').localeCompare(a.created || ''));
+    const tb = $('rows'); tb.replaceChildren();
+    list.forEach(e => {
+      const tr = el('tr');
+      const d = el('td', 'date', `${MONTHS[Number(e.date.slice(5, 7)) - 1].slice(0, 3)} ${Number(e.date.slice(8, 10))}`);
+      const m = el('td', 'm', e.merchant || 'Unknown');
+      const extra = [e.note, e.card ? `card ••${e.card}` : '', e.currency && e.currency !== cur() ? `${Number(e.amount).toFixed(2)} ${e.currency}` : ''].filter(Boolean).join(' · ');
+      if (extra) m.append(el('small', null, extra));
+      m.append(el('small', 'show-s', catOf(e)));
+      const c = el('td', 'hide-s');
+      if (canWrite && db) {
+        const s = el('select'); options(s, catOf(e)); s.setAttribute('aria-label', `Category for ${e.merchant}`);
+        s.onchange = () => write(e.id, { category: s.value }, `Moved to ${s.value}`); c.append(s);
+      } else c.textContent = catOf(e);
+      const a = el('td', 'num' + (val(e) < 0 ? ' refund' : ''), fmt(val(e)));
+      const x = el('td');
+      if (canWrite && db) {
+        const del = el('button', 'icon danger', '×'); del.setAttribute('aria-label', `Delete ${e.merchant} ${fmt(val(e))}`);
+        del.onclick = () => {
+          if (del.dataset.armed) { db.doc('expenses/' + e.id).delete().then(() => toast('Deleted'), () => toast('Could not delete. Try again.')); return }
+          del.dataset.armed = '1'; del.textContent = 'Delete?'; setTimeout(() => { delete del.dataset.armed; del.textContent = '×' }, 3000);
+        };
+        x.append(del);
+      }
+      tr.append(d, m, c, a, x); tb.append(tr);
+    });
+    $('empty').hidden = !(loaded || !db) || inMonth.length > 0;
+    if (inMonth.length && !list.length) { const tr = el('tr'), td = el('td', 'hint', 'No expenses match.'); td.colSpan = 5; tr.append(td); tb.append(tr) }
+  }
+
+  async function write(id, patch, msg) {
+    if (!db) return;
+    try { await db.doc('expenses/' + id).update(patch); if (msg) toast(msg) } catch { toast('Could not save. Try again.') }
+  }
+
+  function fillSettings() {
+    $('b-cur').value = settings.currency || '';
+    $('b-month').value = settings.monthlyBudget || '';
+    const wrap = $('b-cats'); wrap.replaceChildren();
+    CATS.filter(c => c !== 'Other').forEach(c => {
+      const l = el('label', null, c), i = el('input', 'num'); i.type = 'number'; i.min = '0'; i.step = '1'; i.placeholder = '–'; i.dataset.cat = c;
+      i.value = (settings.budgets || {})[c] || ''; l.append(i); wrap.append(l);
+    });
+  }
+
+  $('prev').onclick = () => { month = shiftMonth(month, -1); render() };
+  $('next').onclick = () => { month = shiftMonth(month, 1); render() };
+  $('q').oninput = render; $('fcat').onchange = render;
+  options($('fcat'), '', true); options($('a-cat'), 'Other'); $('a-date').value = todayISO();
+
+  $('add-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); if (!db) return;
+    const amount = Math.round(parseFloat($('a-amount').value) * 100) / 100, merchant = $('a-merchant').value.trim(), date = $('a-date').value;
+    if (!amount || !merchant || !date) return;
+    const baseId = `${date}-${slug(merchant)}-${amount < 0 ? 'r' : ''}${Math.round(Math.abs(amount) * 100)}`;
+    let id = baseId, k = 2; while (expenses.some(e => e.id === id)) id = `${baseId}-${k++}`;
+    const doc = { date, merchant, amount, currency: cur(), category: $('a-cat').value, source: 'dashboard', created: new Date().toISOString() };
+    $('a-btn').disabled = true;
+    try { await db.doc('expenses/' + id).set(doc); $('a-merchant').value = ''; $('a-amount').value = ''; month = date.slice(0, 7); toast(`Added ${merchant}`) }
+    catch { toast('Could not add. Try again.') }
+    finally { $('a-btn').disabled = false }
+  });
+
+  $('set-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); if (!db) return;
+    const budgets = {}; document.querySelectorAll('#b-cats input').forEach(i => { const v = parseFloat(i.value); if (v > 0) budgets[i.dataset.cat] = v });
+    const mb = parseFloat($('b-month').value);
+    const next = { ...settings, currency: ($('b-cur').value.trim().toUpperCase() || cur()).slice(0, 3), monthlyBudget: mb > 0 ? mb : null, budgets, updated: new Date().toISOString() };
+    $('b-btn').disabled = true;
+    try { await db.doc('meta/settings').set(next); toast('Saved') } catch { toast('Could not save. Try again.') } finally { $('b-btn').disabled = false }
+  });
+
+  fillSettings(); render();
+  (async () => {
+    const api = window.claude && window.claude.use ? window.claude.use : null;
+    db = api ? await api('db').catch(() => null) : null;
+    if (!db) { status('Open this page in Claude to see your expenses.'); canWrite = false; $('add-panel').hidden = true; $('settings-panel').hidden = true; render(); return }
+    try { const user = await api('user'); const c = await user?.can?.('data.write'); if (c === false) { canWrite = false; $('add-panel').hidden = true; $('settings-panel').hidden = true } } catch {}
+    const timer = setTimeout(() => { if (!loaded) status('Your expenses can’t be reached yet. They will appear when the connection returns.') }, 10000);
+    db.collection('expenses').onSnapshot((snap) => {
+      if (!snap.metadata?.fromCache) { loaded = true; clearTimeout(timer); status('') }
+      expenses = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(e => typeof e.date === 'string');
+      render();
+    }, () => { clearTimeout(timer); status('Expenses stopped updating. Reload the page to reconnect.') });
+    db.doc('meta/settings').onSnapshot((s) => { settings = s.exists ? { ...s.data() } : {}; fillSettings(); render() }, () => {});
+  })();
+})();
+</script>
