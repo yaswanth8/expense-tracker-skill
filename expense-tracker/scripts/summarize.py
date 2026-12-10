@@ -2,13 +2,19 @@
 """Monthly spending summary: totals by category and merchant, change from last month, budgets.
 
 Usage:
-  python3 summarize.py expenses.json [--month 2026-11] [--settings settings.json] [--json]
-  python3 summarize.py expenses.json --csv out.csv [--month 2026-11]
+  python3 summarize.py expenses.json [--month 2026-11] [--settings settings.json] [--today 2026-11-18] [--json]
+  python3 summarize.py expenses.json --year 2026 [--json]       # year in review, month by month
+  python3 summarize.py expenses.json --tag trip-goa [--json]    # everything with that tag, any month
+  python3 summarize.py expenses.json --recurring [--json]       # charges that repeat monthly
+  python3 summarize.py expenses.json --csv out.csv [--month 2026-11] [--tag X]
 
 expenses.json: a list of expense objects, {"<id>": {...}}, or prepare_expenses.py output.
 settings.json: {"currency": "USD", "monthlyBudget": 2000, "budgets": {"Groceries": 450}}.
 --month defaults to the latest month that has expenses. Amounts use "home" when present
 (the expense converted to the home currency), else "amount". Refunds (negative) net out.
+An expense split with others has "share" (the user's part, 0-1); only that part is counted.
+--today (default: the real date) turns on budget pace when the month is in progress:
+projected month-end total and categories on pace to go over.
 
 Default output is a ready-to-send Markdown summary; --json gives the numbers instead.
 """
@@ -34,9 +40,14 @@ def load(path):
 def value(e):
     v = e.get("home", e.get("amount"))
     try:
-        return float(v)
+        v = float(v)
     except (TypeError, ValueError):
         return 0.0
+    try:
+        share = float(e.get("share", 1))
+    except (TypeError, ValueError):
+        share = 1.0
+    return v * share if 0 <= share <= 1 else v
 
 
 def prev_month(m):
@@ -55,7 +66,28 @@ def month_name(m):
     return f"{MONTHS[int(m[5:7]) - 1]} {m[:4]}"
 
 
-def summarize(expenses, month, settings):
+def days_in(month):
+    import calendar
+    return calendar.monthrange(int(month[:4]), int(month[5:7]))[1]
+
+
+def pace(month, today, total, cats, monthly_budget):
+    """Projected month-end spend when `today` falls inside `month` (and is at least day 5)."""
+    if not today or today[:7] != month:
+        return None
+    day, n = int(today[8:10]), days_in(month)
+    if day < 5 or day >= n:
+        return None
+    f = n / day
+    proj = round(total * f, 2)
+    risky = [{"category": c["category"], "projected": round(c["spent"] * f, 2), "budget": c["budget"]}
+             for c in cats if c["budget"] and not c["over_by"] and c["spent"] * f > c["budget"]]
+    return {"day": day, "days": n, "projected_total": proj,
+            "projected_over": round(proj - monthly_budget, 2) if monthly_budget and proj > monthly_budget else None,
+            "categories_on_pace_over": risky}
+
+
+def summarize(expenses, month, settings, today=None):
     cur = (settings.get("currency") or (expenses[0].get("currency") if expenses else None) or "USD").upper()
     this = [e for e in expenses if e["date"].startswith(month)]
     last_m = prev_month(month)
@@ -90,7 +122,59 @@ def summarize(expenses, month, settings):
         "top_merchants": [{"merchant": m, "spent": round(v, 2)} for m, v in sorted(by_merchant.items(), key=lambda kv: -kv[1])[:5]],
         "biggest": [{"date": e["date"], "merchant": e.get("merchant"), "amount": round(value(e), 2), "category": e.get("category")} for e in biggest],
         "unconverted_currencies": foreign,
+        "pace": pace(month, today, total, cats, settings.get("monthlyBudget")),
     }
+
+
+def recurring(expenses, months=4, tolerance=0.10):
+    """Merchants charged in at least 3 of the last `months` months at a steady amount."""
+    if not expenses:
+        return []
+    last = max(e["date"][:7] for e in expenses)
+    window = [last]
+    while len(window) < months:
+        window.append(prev_month(window[-1]))
+    seen = defaultdict(dict)
+    for e in expenses:
+        m = e["date"][:7]
+        if m in window and value(e) > 0:
+            seen[(e.get("merchant") or "Unknown")][m] = seen[(e.get("merchant") or "Unknown")].get(m, 0) + value(e)
+    out = []
+    for merchant, by_m in seen.items():
+        if len(by_m) < 3:
+            continue
+        vals = sorted(by_m.values())
+        mid = vals[len(vals) // 2]
+        if mid and all(abs(v - mid) <= tolerance * mid for v in vals):
+            out.append({"merchant": merchant, "monthly": round(mid, 2), "months": sorted(by_m), "yearly": round(mid * 12, 2)})
+    return sorted(out, key=lambda r: -r["monthly"])
+
+
+def year_review(expenses, year):
+    rows = [e for e in expenses if e["date"].startswith(str(year))]
+    by_m, by_c = defaultdict(float), defaultdict(float)
+    for e in rows:
+        by_m[e["date"][:7]] += value(e)
+        by_c[e.get("category") or "Other"] += value(e)
+    total = round(sum(by_m.values()), 2)
+    months = [{"month": m, "spent": round(v, 2)} for m, v in sorted(by_m.items())]
+    return {"year": str(year), "total": total, "count": len(rows),
+            "monthly_average": round(total / len(months), 2) if months else 0,
+            "months": months,
+            "categories": [{"category": c, "spent": round(v, 2), "share": round(v / total * 100) if total > 0 else 0}
+                           for c, v in sorted(by_c.items(), key=lambda kv: -kv[1])],
+            "highest_month": max(months, key=lambda r: r["spent"]) if months else None}
+
+
+def tag_report(expenses, tag):
+    rows = [e for e in expenses if tag in (e.get("tags") or [])]
+    by_c = defaultdict(float)
+    for e in rows:
+        by_c[e.get("category") or "Other"] += value(e)
+    dates = sorted(e["date"] for e in rows)
+    return {"tag": tag, "total": round(sum(by_c.values()), 2), "count": len(rows),
+            "from": dates[0] if dates else None, "to": dates[-1] if dates else None,
+            "categories": [{"category": c, "spent": round(v, 2)} for c, v in sorted(by_c.items(), key=lambda kv: -kv[1])]}
 
 
 def markdown(s):
@@ -126,43 +210,91 @@ def markdown(s):
     if tm:
         tail += " Top merchants: " + ", ".join(f"{m['merchant']} {money(m['spent'], cur)}" for m in tm) + "."
     out.append(tail)
+    p = s.get("pace")
+    if p:
+        line = f"On pace for {money(p['projected_total'], cur)} by month-end (day {p['day']} of {p['days']})"
+        line += f", {money(p['projected_over'], cur)} over budget." if p["projected_over"] else "."
+        if p["categories_on_pace_over"]:
+            line += " Heading over: " + ", ".join(f"{c['category']} (~{money(c['projected'], cur)} vs {money(c['budget'], cur)})" for c in p["categories_on_pace_over"]) + "."
+        out.append(line)
     if s["unconverted_currencies"]:
         out.append(f"Note: some {', '.join(s['unconverted_currencies'])} expenses have no {cur} amount and are counted at face value.")
     return "\n".join(out)
 
 
-def write_csv(expenses, path, month=None):
-    rows = sorted((e for e in expenses if not month or e["date"].startswith(month)), key=lambda e: (e["date"], e.get("merchant", "")))
-    cols = ["date", "merchant", "amount", "currency", "home", "category", "tax", "tip", "card", "note", "id"]
+def year_markdown(y, cur):
+    if not y["count"]:
+        return f"No expenses logged in {y['year']}."
+    out = [f"{y['year']}: {money(y['total'], cur)} across {y['count']} expenses, {money(y['monthly_average'], cur)} a month on average."
+           + (f" Highest: {month_name(y['highest_month']['month'])} ({money(y['highest_month']['spent'], cur)})." if y["highest_month"] else ""), "",
+           "| Month | Spent |", "|---|---:|"]
+    out += [f"| {month_name(m['month'])[:3]} | {money(m['spent'], cur)} |" for m in y["months"]]
+    out += ["", "Top categories: " + ", ".join(f"{c['category']} {money(c['spent'], cur)} ({c['share']}%)" for c in y["categories"][:5]) + "."]
+    return "\n".join(out)
+
+
+def recurring_markdown(r, cur):
+    if not r:
+        return "No monthly repeating charges found (needs 3+ months of history)."
+    out = ["| Merchant | Monthly | Yearly |", "|---|---:|---:|"]
+    out += [f"| {x['merchant']} | {money(x['monthly'], cur)} | {money(x['yearly'], cur)} |" for x in r]
+    tot = sum(x["monthly"] for x in r)
+    out += ["", f"{len(r)} repeating charge{'s' if len(r) != 1 else ''}: {money(tot, cur)} a month, {money(tot * 12, cur)} a year."]
+    return "\n".join(out)
+
+
+def tag_markdown(t, cur):
+    if not t["count"]:
+        return f"Nothing tagged {t['tag']} yet."
+    return (f"{t['tag']}: {money(t['total'], cur)} across {t['count']} expenses ({t['from']} to {t['to']}). "
+            + ", ".join(f"{c['category']} {money(c['spent'], cur)}" for c in t["categories"]) + ".")
+
+
+def write_csv(expenses, path, month=None, tag=None):
+    rows = sorted((e for e in expenses if (not month or e["date"].startswith(month)) and (not tag or tag in (e.get("tags") or []))),
+                  key=lambda e: (e["date"], e.get("merchant", "")))
+    cols = ["date", "merchant", "amount", "currency", "home", "share", "category", "tags", "tax", "tip", "card", "note", "id"]
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         for e in rows:
-            w.writerow({k: e.get(k, "") for k in cols})
+            w.writerow({k: (";".join(e[k]) if k == "tags" and isinstance(e.get(k), list) else e.get(k, "")) for k in cols})
     return len(rows)
 
 
 def main():
     argv = sys.argv[1:]
     opt = lambda n: argv[argv.index(n) + 1] if n in argv and argv.index(n) + 1 < len(argv) else None
-    pos = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--month", "--settings", "--csv"))]
+    pos = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--month", "--settings", "--csv", "--today", "--year", "--tag"))]
     if not pos:
         print(__doc__, file=sys.stderr)
         sys.exit(2)
     expenses = load(pos[0])
     month = opt("--month")
     if opt("--csv"):
-        n = write_csv(expenses, opt("--csv"), month)
+        n = write_csv(expenses, opt("--csv"), month, opt("--tag"))
         print(f"Wrote {n} expenses to {opt('--csv')}")
         return
     settings = json.load(open(opt("--settings"), encoding="utf-8")) if opt("--settings") else {}
+    cur = (settings.get("currency") or (expenses[0].get("currency") if expenses else None) or "USD").upper()
+    as_json = "--json" in argv
+    for flag, fn, md in (("--year", year_review, year_markdown), ("--tag", tag_report, tag_markdown)):
+        if opt(flag):
+            r = fn(expenses, opt(flag))
+            print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else md(r, cur))
+            return
+    if "--recurring" in argv:
+        r = recurring(expenses)
+        print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else recurring_markdown(r, cur))
+        return
     if not month:
         month = max((e["date"][:7] for e in expenses), default=None)
         if not month:
             print("No expenses logged yet.")
             return
-    s = summarize(expenses, month, settings)
-    print(json.dumps(s, ensure_ascii=False, indent=1) if "--json" in argv else markdown(s))
+    import datetime
+    s = summarize(expenses, month, settings, opt("--today") or datetime.date.today().isoformat())
+    print(json.dumps(s, ensure_ascii=False, indent=1) if as_json else markdown(s))
 
 
 if __name__ == "__main__":

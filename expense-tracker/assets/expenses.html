@@ -125,7 +125,7 @@ details summary { cursor: pointer; font-weight: 700; font-size: 0.82rem; text-tr
     <div class="toolbar">
       <h2 id="h-list">Every expense</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input id="q" type="search" placeholder="Search merchant or note" aria-label="Search expenses">
+        <input id="q" type="search" placeholder="Search merchant, note or tag" aria-label="Search expenses">
         <select id="fcat" aria-label="Filter by category"><option value="">All categories</option></select>
       </div>
     </div>
@@ -186,7 +186,7 @@ details summary { cursor: pointer; font-weight: 700; font-size: 0.82rem; text-tr
     try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur(), maximumFractionDigits: 2 }).format(n) }
     catch { return n.toFixed(2) }
   };
-  const val = (e) => { const v = Number(e.home ?? e.amount); return isFinite(v) ? v : 0 };
+  const val = (e) => { const v = Number(e.home ?? e.amount), sh = Number(e.share ?? 1); return isFinite(v) ? (sh > 0 && sh <= 1 ? v * sh : v) : 0 };
   const shiftMonth = (m, by) => { let [y, mo] = m.split('-').map(Number); mo += by; while (mo < 1) { mo += 12; y-- } while (mo > 12) { mo -= 12; y++ } return `${y}-${pad(mo)}` };
   const label = (m) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
   const daysIn = (m) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
@@ -215,7 +215,7 @@ details summary { cursor: pointer; font-weight: 700; font-size: 0.82rem; text-tr
     const isNow = month === todayISO().slice(0, 7);
     const days = isNow ? new Date().getDate() : daysIn(month);
     $('s-day').textContent = inMonth.length ? fmt(total / days) : '–';
-    $('s-days').textContent = isNow ? `over ${days} day${days === 1 ? '' : 's'} so far` : `over ${days} days`;
+    $('s-days').textContent = isNow ? (days >= 5 && days < daysIn(month) ? `on pace for ${fmt(total / days * daysIn(month))} this month` : `over ${days} day${days === 1 ? '' : 's'} so far`) : `over ${days} days`;
     const mb = Number(settings.monthlyBudget) || 0, bl = $('s-budget');
     if (mb) { bl.textContent = fmt(mb - total); bl.className = total > mb ? 'up' : ''; $('s-budget-of').textContent = total > mb ? `over ${fmt(mb)}` : `of ${fmt(mb)}` }
     else { bl.textContent = '–'; bl.className = ''; $('s-budget-of').textContent = 'Set one below' }
@@ -264,7 +264,7 @@ details summary { cursor: pointer; font-weight: 700; font-size: 0.82rem; text-tr
 
     // Table
     const q = $('q').value.trim().toLowerCase(), fc = $('fcat').value;
-    const list = inMonth.filter(e => (!fc || catOf(e) === fc) && (!q || `${e.merchant || ''} ${e.note || ''}`.toLowerCase().includes(q)))
+    const list = inMonth.filter(e => (!fc || catOf(e) === fc) && (!q || `${e.merchant || ''} ${e.note || ''} ${(e.tags || []).join(' ')}`.toLowerCase().includes(q)))
       .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || '').localeCompare(a.created || ''));
     const tb = $('rows'); tb.replaceChildren();
     list.forEach(e => {

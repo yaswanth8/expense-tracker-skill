@@ -294,6 +294,18 @@ def main():
         note = CARD_LIKE.sub("[card]", str(raw.get("note") or "")).strip()
         if note:
             e["note"] = note[:200]
+        tags = raw.get("tags")
+        if isinstance(tags, str):
+            tags = [t for t in re.split(r"[,;]", tags)]
+        tags = sorted({re.sub(r"[^a-z0-9]+", "-", str(t).lower()).strip("-") for t in tags or []} - {""})
+        if tags:
+            e["tags"] = tags
+        share = to_amount(raw.get("share"))
+        if share is not None:
+            if 0 < share < 1:
+                e["share"] = round(share, 4)
+            elif share != 1:
+                warnings.append(f"item {n}: share {share} ignored; use your part as 0-1 (0.5 = half)")
         e["source"] = raw.get("source") or "text"
         e["created"] = now
 

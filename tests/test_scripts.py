@@ -73,5 +73,47 @@ class Summarize(unittest.TestCase):
             self.assertEqual(len(open(os.path.join(t, "x.csv")).read().splitlines()), 14)
 
 
+def write(t, name, data):
+    p = os.path.join(t, name)
+    json.dump(data, open(p, "w"))
+    return p
+
+
+class NewInV11(unittest.TestCase):
+    def test_pace_projects_month_end(self):
+        s = json.loads(run("summarize.py", os.path.join(F, "expenses.json"), "--settings", os.path.join(F, "settings.json"),
+                           "--today", "2026-11-15", "--json"))
+        p = s["pace"]
+        self.assertEqual((p["day"], p["days"], p["projected_total"]), (15, 30, 1308.1))
+        self.assertEqual(p["projected_over"], 508.1)
+        self.assertIn("Groceries", [c["category"] for c in p["categories_on_pace_over"]])
+        past = json.loads(run("summarize.py", os.path.join(F, "expenses.json"), "--today", "2026-12-03", "--json"))
+        self.assertIsNone(past["pace"])
+
+    def test_share_tags_and_tag_report(self):
+        with tempfile.TemporaryDirectory() as t:
+            raw = [{"date": "2026-12-01", "merchant": "Hotel Goa", "amount": 200, "share": 0.5, "tags": "Trip Goa, work"},
+                   {"date": "2026-12-02", "merchant": "Uber", "amount": 10, "tags": ["trip-goa"]}]
+            out = json.loads(run("prepare_expenses.py", write(t, "n.json", raw), "--home", "USD", "--today", "2026-12-03"))
+            d = out["docs"][0]["data"]
+            self.assertEqual((d["share"], d["tags"]), (0.5, ["trip-goa", "work"]))
+            saved = write(t, "e.json", [dict(x["data"], id=x["id"]) for x in out["docs"]])
+            r = json.loads(run("summarize.py", saved, "--tag", "trip-goa", "--json"))
+            self.assertEqual((r["total"], r["count"], r["from"], r["to"]), (110.0, 2, "2026-12-01", "2026-12-02"))
+            self.assertIn("trip-goa: $110.00", run("summarize.py", saved, "--tag", "trip-goa"))
+
+    def test_recurring_and_year(self):
+        rows = []
+        for m, amt in (("08", 15.49), ("09", 15.49), ("10", 15.49), ("11", 15.99)):
+            rows.append({"date": f"2026-{m}-05", "merchant": "Netflix", "amount": amt, "category": "Subscriptions"})
+            rows.append({"date": f"2026-{m}-09", "merchant": "Shell", "amount": 20 + int(m) * 9, "category": "Transport"})
+        with tempfile.TemporaryDirectory() as t:
+            p = write(t, "e.json", rows)
+            r = json.loads(run("summarize.py", p, "--recurring", "--json"))
+            self.assertEqual([x["merchant"] for x in r], ["Netflix"])
+            y = json.loads(run("summarize.py", p, "--year", "2026", "--json"))
+            self.assertEqual((len(y["months"]), y["count"], y["highest_month"]["month"]), (4, 8, "2026-11"))
+
+
 if __name__ == "__main__":
     unittest.main()

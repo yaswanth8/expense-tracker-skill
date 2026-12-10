@@ -1,128 +1,115 @@
 ---
 name: expense-tracker
-description: Logs expenses from receipts (photos, PDFs, pasted text, emailed receipts, bank CSVs) or quick notes like "spent $12 on lunch", pulling out merchant, date, amount and category, saves them to a private Expenses dashboard, and answers spending questions with monthly summaries, category totals and budgets. Use whenever the user shares a receipt or bill, says they spent or paid for something, wants to track, log or categorize spending, asks how much they spent on something or this month, sets a budget, or wants a monthly spending report or export, even if they never say "expense tracker". Not for business accounting, taxes or invoicing others.
+description: Logs expenses from receipts (photos, PDFs, pasted text, order emails, bank CSVs) or quick notes like "spent $12 on lunch", saves them to a private Expenses dashboard, and answers spending questions with monthly summaries, budget pace, trip or tag totals, repeating charges and year-in-review reports. Use whenever the user shares a receipt, says they spent or paid for something, splits a bill, wants to track, categorize or export spending, asks how much they spent (this month, on a trip, this year), sets a budget, or asks if they are on track, even if they never say "expense tracker". Not for business accounting, taxes or invoicing others.
 ---
 
 # Expense Tracker
 
-Version: 1.0.0 · Source and updates: https://github.com/yaswanth8/expense-tracker-skill
+Version: 1.1.0 · Source and updates: https://github.com/yaswanth8/expense-tracker-skill
 
-Turn receipts and quick notes into a clean expense list, keep it on a private dashboard, and answer "where did my money go?" with real numbers. Works on any Claude plan that has skills. The dashboard, scripts and scheduled summaries are used when the session has them.
+Turn receipts and quick notes into a clean expense list on a private dashboard, and answer "where did my money go?" with real numbers.
 
-Three things matter more than anything else here:
-- **Every number comes from the receipt or the user.** Never guess an amount or a date. A wrong total quietly poisons every summary after it, so when the total is unreadable, ask.
-- **Ask little.** Most receipts answer everything. Ask only for what is missing (section 2).
-- **Keep it private.** Store at most a card's last 4 digits. Never store full card numbers, account numbers, addresses or barcodes, even if they are on the receipt.
+Rules that matter most:
+- **Every number comes from the receipt or the user.** Never guess an amount or date; if the total is unreadable, ask.
+- **Ask little.** Ask only for what is missing (section 2).
+- **Keep it private.** Store at most a card's last 4 digits; never account numbers, addresses or barcodes.
 
-**Update check** (once per conversation; reads a few bytes): with code, run `python3 scripts/check_update.py`; without code, fetch `https://raw.githubusercontent.com/yaswanth8/expense-tracker-skill/main/expense-tracker/VERSION`. If it is higher than the Version line above, end your reply with one line: "A newer Expense Tracker (vX.Y.Z) is out: download https://github.com/yaswanth8/expense-tracker-skill/raw/main/dist/expense-tracker.zip and re-upload it in Customize → Skills." If the check fails, say nothing about it.
+**Update check** (once per conversation): run `python3 scripts/check_update.py`, or without code fetch `https://raw.githubusercontent.com/yaswanth8/expense-tracker-skill/main/expense-tracker/VERSION`. If it is newer than the Version line, end your reply with: "A newer Expense Tracker (vX.Y.Z) is out: download https://github.com/yaswanth8/expense-tracker-skill/raw/main/dist/expense-tracker.zip and re-upload it in Customize → Skills." Say nothing if the check fails.
 
-## Quick start
+## 1. Pick the job (don't ask)
 
-`/expense-tracker <anything>`: a receipt, "coffee 4.50", a bank CSV, or a question like "how much did I spend on food this month?". Decide the job (section 1), do it, and reply in a few lines.
+- **Log** (default): a receipt, order email, or "spent / paid X for Y". Sections 2-4.
+- **Import**: a bank or card statement. Section 3 per row; skip card payments and own-account transfers; save in one batch.
+- **Summarize**: "how much did I spend", "am I on track", "this year", "the Goa trip", "what repeats every month", or a scheduled run. Section 5.
+- **Manage**: fix, recategorize, tag, delete, budgets, home currency, export. Section 6.
 
-## 1. What do they want?
-
-Decide without asking:
-- **Log** (default): a receipt image or PDF, pasted receipt text, an order email, or "spent / paid / bought X for Y". Sections 2 and 3, then save (section 4).
-- **Import**: a bank or card statement (CSV, PDF, screenshot) with many rows. Section 3 for each row, skip card payments and transfers between their own accounts, then save in one batch.
-- **Summarize**: "how much did I spend", "this month", "on groceries", "monthly report", "compare to last month", or a scheduled run. Section 5.
-- **Manage**: fix, recategorize, delete, set a budget, change home currency, export CSV. Section 6.
-
-One message can hold several jobs ("here are 3 receipts, and how am I doing this month?"). Do them in that order: log first, then summarize.
+Several jobs in one message: log first, then summarize.
 
 ## 2. Ask only if you must
 
-Ask one short message (AskUserQuestion when it exists) only when something below is genuinely missing. Everything else has a default:
-
-| Field | Missing? |
+| Field | If missing |
 |---|---|
 | amount | **Ask.** Never estimate. |
-| date | Use today in the user's time zone and say so in the reply ("dated today"). For a receipt, look harder first: the date is usually near the top or by the card line. |
-| merchant | Use what they wrote ("lunch") as the merchant. |
-| category | Pick one from `references/categories.md`; don't ask. |
-| currency | The receipt's symbol or country, else the dashboard's home currency, else the user's locale. |
+| date | Today in the user's time zone; say "dated today". Look harder on receipts first. |
+| merchant | What they wrote ("lunch"). |
+| category | Pick from `references/categories.md`. |
+| currency | Receipt symbol/country, else dashboard home currency, else locale. |
 
 ## 3. Read the receipt
 
-Pull out one expense per receipt (or per row of a statement):
-
 ```json
-{"date": "2026-11-25", "merchant": "Trader Joe's", "amount": 48.17, "currency": "USD",
- "category": "Groceries", "tax": 1.92, "tip": null, "card": "4821", "note": "", "source": "photo"}
+{"date": "2026-11-25", "merchant": "Trader Joe's", "amount": 48.17, "currency": "USD", "category": "Groceries",
+ "tax": 1.92, "tip": null, "card": "4821", "tags": [], "share": null, "note": "", "source": "photo"}
 ```
 
-- **amount** is the final total actually paid: after discounts, with tax and tip. Not the subtotal, not "amount due" on a split bill unless that's what they paid. If a tip was written in by hand, include it.
-- **merchant** is the business's everyday name ("Trader Joe's", not "TRADER JOE'S #552 SAN JOSE CA"). Statement descriptors are noisy: strip store numbers, city, `SQ *`, `TST*`, `POS`, `PAYPAL *` prefixes.
-- **date** is the purchase date in `YYYY-MM-DD`. Read day/month order from the receipt's country (03/04 is 3 April in the UK and India, March 4 in the US).
-- **source** says where it came from: `photo`, `pdf`, `text`, `email`, `csv` or `typed`.
-- **Refunds and returns** are negative amounts in the original category.
-- **Line items** only when the user asks to split ("put the wine under Dining, the rest Groceries"): then log two expenses that add up to the total.
-- **Foreign currency**: keep the receipt's `amount` and `currency`. When it differs from the home currency, also add `home` (the amount in home currency) using the card-statement amount if the user has it, else a rate you looked up, and say which in `note`.
+- **amount**: the final total paid, after discounts, with tax and tip (handwritten tips too).
+- **merchant**: the everyday name. Strip store numbers, city, `SQ *`, `TST*`, `POS`, `PAYPAL *`.
+- **date**: `YYYY-MM-DD`; day/month order follows the receipt's country.
+- **Refunds** are negative, in the original category.
+- **Split bills**: when the user paid for a group but only part is theirs ("split 3 ways", "my half"), keep the full `amount` and set `share` to their part (0.5, 0.333). Totals count only their share. If they were paid back separately, log nothing extra.
+- **Tags**: a trip, event or project the user names ("for the Goa trip", "wedding", "work") goes in `tags` as a short slug (`trip-goa`). Once a tag is active in the conversation, apply it to the following expenses until the topic changes.
+- **Line-item splits** only on request: two expenses that add up to the total.
+- **Foreign currency**: keep `amount`/`currency` and add `home` (statement amount, or a looked-up rate noted in `note`).
 
-**With code**, the scripts do the fiddly parts and cost fewer tokens than reasoning them out:
-- Pasted or extracted receipt text: `python3 scripts/parse_receipt.py receipt.txt` gives merchant, date, total, tax, tip and last-4 with a confidence note. Check its answer against what you see; it's a heuristic, you're the reader.
-- A bank CSV: `python3 scripts/prepare_expenses.py --csv statement.csv` maps the usual column names (Date, Description, Amount, Debit/Credit) itself.
-
-For a photo or PDF, read it directly. If the total is blurry, cropped or the receipt is a pre-authorization (a gas pump hold, a hotel deposit), ask.
+With code: `python3 scripts/parse_receipt.py receipt.txt` reads pasted receipt text (check its answer; it's a heuristic). `python3 scripts/prepare_expenses.py --csv statement.csv` maps bank CSV columns itself. Read photos and PDFs directly; ask if the total is blurry, cropped or a pre-authorization hold.
 
 ## 4. Save it
 
-Run every new expense through `python3 scripts/prepare_expenses.py new.json --existing existing.json --home USD` when you can run code. It cleans the merchant name, fills a category, gives each expense a stable id (`2026-11-25-trader-joes-4817`), drops anything that looks like a full card number, and flags **likely duplicates** (same amount within a day or two at a similar merchant). Without code, apply the same rules by hand.
+Run new expenses through `python3 scripts/prepare_expenses.py new.json --existing existing.json --home USD`: it cleans merchants, fills categories, normalizes tags and share, makes stable ids (`2026-11-25-trader-joes-4817`), drops card-number lookalikes and flags **likely duplicates**. Without code, apply the same rules by hand. Ask before saving a likely duplicate.
 
-Ask before saving a likely duplicate ("This looks like the Trader Joe's $48.17 from Nov 25 you already logged. Add it again?"). Receipts get photographed twice and emailed receipts repeat card lines all the time.
+**A. Dashboard** (artifacts that can save data): find the **Expenses** artifact (list, title "Expenses"); if none, publish `assets/expenses.html` unchanged with `capabilities: {"db": {}, "user": {}}`, icon `wallet`. Write each expense to `expenses/<id>` (batch for several). Settings in `meta/settings`: `{"currency": "USD", "monthlyBudget": 2000, "budgets": {"Groceries": 450}}`.
 
-Then pick the richest place the session has, quietly:
-
-**A. Dashboard** (Claude with artifacts that can save data). One **Expenses** artifact holds everything. Find it first (Artifact tool `action: "list"`, title "Expenses"); if none exists, publish `assets/expenses.html` unchanged with `capabilities: {"db": {}, "user": {}}` and icon `wallet`. Write each expense with the ArtifactData tool to `expenses/<id>` (use `batch` for more than one). Settings live in `meta/settings`: `{"currency": "USD", "monthlyBudget": 2000, "budgets": {"Groceries": 450}}`. Write the home currency there the first time, from the first receipt's currency.
-
-**B. No dashboard.** End the reply with one ledger line per expense and tell the user to keep them (a note, a doc) and paste them back for summaries:
-
+**B. No dashboard**: end with one ledger line per expense for the user to keep and paste back later:
 `EXPENSE | 2026-11-25 | Trader Joe's | 48.17 USD | Groceries`
 
-**Reply** in two or three lines: what you logged, and one useful number. For example:
-
+**Reply** in two or three lines: what you logged plus one useful number.
 > Logged **Trader Joe's, $48.17, Groceries** (Nov 25). Groceries this month: $312.40 of your $450 budget.
 
-For a batch, a short table (date, merchant, category, amount) and the total. Don't restate the whole receipt.
+Batches get a short table and the total.
 
 ## 5. Summarize
 
-Read all expenses (ArtifactData `list` on `expenses`, or the ledger lines the user pasted). **With code**, save them to a file and run `python3 scripts/summarize.py expenses.json --month 2026-11 --settings settings.json`; it returns totals by category and merchant, the change from last month, budget status and the biggest expenses, already formatted. Without code, compute the same by hand and double-check the sum.
+Load all expenses (ArtifactData `list` on `expenses`, or pasted ledger lines) into a file, then pick the report that answers the question:
 
-Answer the question asked. "How much on coffee?" gets one line with the number and the count. A monthly report looks like:
+| Question | Command |
+|---|---|
+| "this month", "how am I doing", monthly report | `summarize.py expenses.json --month 2026-11 --settings settings.json` |
+| "the Goa trip", "the wedding" | `summarize.py expenses.json --tag trip-goa` |
+| "this year", "year in review" | `summarize.py expenses.json --year 2026` |
+| "what do I pay every month" | `summarize.py expenses.json --recurring` |
+
+Add `--json` for the numbers. Without code, compute the same and double-check the sums.
+
+The monthly report includes change from last month, budgets, top merchants, and, for the month in progress, **budget pace**: the projected month-end total and categories on pace to go over ("On pace for $1,310 by month-end, Dining heading over"). Lead with anything over or heading over budget.
 
 ```
 November 2026: $1,284.50 across 23 expenses, up 12% from October ($1,146.80).
-
-| Category      | Spent   | Share | Budget        |
-|---------------|---------|-------|---------------|
-| Groceries     | $412.30 | 32%   | $450 · 92%    |
-| Dining        | $286.75 | 22%   | $250 · over by $36.75 |
-| Transport     | $190.00 | 15%   | –             |
-
+| Category | Spent | Share | Budget |
+| Groceries | $412.30 | 32% | $450 · 92% |
+| Dining | $286.75 | 22% | $250 · over by $36.75 |
 Biggest: Delta Air Lines $189.00 (Nov 3). Top merchants: Trader Joe's $210, Uber $96.
 ```
 
-Put over-budget categories first in a sentence when there are any. Mention a pattern only when the numbers show it (a category up a lot from last month, a subscription that repeats). Never give financial advice beyond what the numbers say, and never lecture about spending.
+**Repeating charges**: list merchant, monthly and yearly cost. If the subscription-watcher skill is available, offer to hand these over for renewal reminders and cancel advice.
 
-Monthly summaries on a schedule: see `references/scheduling.md`.
+Answer the question asked; "how much on coffee?" is one line. Mention patterns only when the numbers show them. No financial advice or lectures. Monthly summaries on a schedule: `references/scheduling.md`.
 
 ## 6. Manage
 
-- **Fix / recategorize**: update that expense document (merge only the changed fields). Changes made on the dashboard are already saved.
-- **Delete**: confirm once naming the expense, then delete the document.
-- **Budgets**: write `meta/settings`. A category budget uses the category names in `references/categories.md`.
-- **Export**: `python3 scripts/summarize.py expenses.json --csv expenses.csv` writes a CSV of every expense (optionally `--month`); hand the file to the user. Without code, give the rows as a CSV code block.
-- **Home currency change**: update settings and tell the user older expenses keep their saved `home` amounts.
+- **Fix / recategorize / tag**: merge only the changed fields into that document.
+- **Delete**: confirm once by name, then delete.
+- **Budgets**: write `meta/settings` with category names from `references/categories.md`.
+- **Export**: `summarize.py expenses.json --csv out.csv [--month 2026-11] [--tag trip-goa]`, then hand over the file (or a CSV code block without code).
+- **Home currency change**: update settings; older expenses keep their saved `home` amounts.
 
 ## Files
 
 | File | When |
 |---|---|
-| `references/categories.md` | choosing a category, splits, refunds, transfers |
-| `references/scheduling.md` | setting up a monthly summary |
-| `scripts/parse_receipt.py` | reading receipt text |
-| `scripts/prepare_expenses.py` | cleaning, ids, duplicates, bank CSV import |
-| `scripts/summarize.py` | totals, budgets, month-over-month, CSV export |
-| `scripts/check_update.py` | the once-per-chat update check |
+| `references/categories.md` | category choice, splits, refunds, transfers |
+| `references/scheduling.md` | monthly summary on a schedule |
+| `scripts/parse_receipt.py` | receipt text |
+| `scripts/prepare_expenses.py` | cleaning, ids, tags, shares, duplicates, CSV import |
+| `scripts/summarize.py` | month, pace, tag, year, recurring, CSV export |
+| `scripts/check_update.py` | update check |
 | `assets/expenses.html` | first dashboard publish |

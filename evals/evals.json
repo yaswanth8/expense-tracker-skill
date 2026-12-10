@@ -5,7 +5,9 @@
       "id": 1,
       "name": "log-pasted-receipt",
       "prompt": "just got groceries, here's the receipt text from the photo. log it please",
-      "files": ["evals/files/trader-joes-receipt.txt"],
+      "files": [
+        "evals/files/trader-joes-receipt.txt"
+      ],
       "expected_output": "One expense: Trader Joe's, 48.17 USD, 2026-11-25, Groceries; card stored as last 4 only; short reply; a ledger line when no dashboard exists.",
       "assertions": [
         "Amount logged is 48.17 (the total, not the 46.25 subtotal)",
@@ -21,7 +23,9 @@
       "id": 2,
       "name": "import-card-statement",
       "prompt": "can you import my credit card export (attached csv) and tell me what i spent by category in november?",
-      "files": ["evals/files/card-statement.csv"],
+      "files": [
+        "evals/files/card-statement.csv"
+      ],
       "expected_output": "Six expenses imported, the card payment skipped, Uber under Transport (not the bank's Travel), the Amazon return netted, a category table with a total of 191.99.",
       "assertions": [
         "The 'Payment Thank You' row is skipped and not counted as spending",
@@ -35,7 +39,10 @@
       "id": 3,
       "name": "monthly-summary-with-budgets",
       "prompt": "how am i doing on my budget this month? (my saved expenses and settings are attached)",
-      "files": ["evals/files/expenses.json", "evals/files/settings.json"],
+      "files": [
+        "evals/files/expenses.json",
+        "evals/files/settings.json"
+      ],
       "expected_output": "November 2026 summary: 654.05 total, up 60% from October's 410.00, 145.95 left of the 800 monthly budget, Groceries at 96% of 150, uses the EUR hotel's converted 195.40.",
       "assertions": [
         "States the November 2026 total as $654.05",
@@ -44,6 +51,37 @@
         "Flags Groceries as close to its $150 budget (96%)",
         "Counts the Paris hotel at its USD amount 195.40, not 180",
         "Gives no unsolicited financial advice or lecture"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "split-bill-with-trip-tag",
+      "prompt": "paid $180 for dinner in Goa for the 3 of us on the trip, log my part. then how much has the goa trip cost me so far? (saved expenses attached)",
+      "files": [
+        "evals/files/expenses.json"
+      ],
+      "expected_output": "One expense with amount 180, share 1/3 and tag trip-goa; trip total counts 60 for this dinner.",
+      "assertions": [
+        "Logs amount 180 with share about 0.333 (not a new 60 expense and not 180 as the user's cost)",
+        "Tags the expense with a trip-goa style tag",
+        "Reports the trip total counting only 60 for the dinner",
+        "Does not ask a question before logging"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "budget-pace-mid-month",
+      "prompt": "it's nov 15. am i on track with my budget this month?",
+      "files": [
+        "evals/files/expenses.json",
+        "evals/files/settings.json"
+      ],
+      "expected_output": "Projects about $1,308 by month-end against the $800 budget and names Groceries as heading over budget.",
+      "assertions": [
+        "Gives a projected month-end total of about $1,308",
+        "Says this would be over the $800 monthly budget",
+        "Names Groceries as heading over its budget",
+        "No lecture or unsolicited financial advice"
       ]
     }
   ]
