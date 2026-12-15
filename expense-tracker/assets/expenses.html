@@ -121,6 +121,10 @@ details summary { cursor: pointer; font-weight: 700; font-size: 0.82rem; text-tr
     </section>
   </div>
 
+  <section class="panel" aria-labelledby="h-goals" id="goals-panel" hidden>
+    <h2 id="h-goals">Savings goals</h2>
+    <ul class="cats" id="goals"></ul>
+  </section>
   <section class="panel" aria-labelledby="h-list">
     <div class="toolbar">
       <h2 id="h-list">Every expense</h2>
@@ -262,6 +266,23 @@ details summary { cursor: pointer; font-weight: 700; font-size: 0.82rem; text-tr
     $('days').replaceChildren(svg);
     $('days-hint').textContent = inMonth.length ? `Biggest day: ${MONTHS[Number(month.slice(5)) - 1].slice(0, 3)} ${peak + 1}, ${fmt(perDay[peak])}.` : '';
 
+    // Savings goals (meta/settings.goals), saved = saved + contributions
+    const goals = Array.isArray(settings.goals) ? settings.goals.filter(g => g && g.name && Number(g.target) > 0) : [];
+    $('goals-panel').hidden = !goals.length;
+    $('goals').replaceChildren(...goals.map(g => {
+      const saved = (Number(g.saved) || 0) + (g.contributions || []).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const t = Number(g.target), pct = Math.min(100, Math.round(saved / t * 100)), li = el('li', 'cat');
+      const r = el('div', 'cat-row'); r.append(el('span', null, g.name), el('span', 'amt', `${fmt(saved)} / ${fmt(t)}`));
+      const bar = el('div', 'bar'); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', `${g.name}: ${pct}% saved`);
+      const fill = el('i'); fill.style.width = `${pct}%`; bar.append(fill);
+      let note = `${pct}% saved`;
+      if (saved < t && /^\d{4}-\d{2}/.test(g.by || '')) {
+        const now = todayISO(), left = (Number(g.by.slice(0, 4)) - Number(now.slice(0, 4))) * 12 + Number(g.by.slice(5, 7)) - Number(now.slice(5, 7));
+        note += left > 0 ? ` · ${fmt((t - saved) / left)} a month to reach it by ${label(g.by.slice(0, 7))}` : ` · target date ${label(g.by.slice(0, 7))} has passed`;
+      }
+      li.append(r, bar, el('small', null, note)); return li;
+    }));
+
     // Table
     const q = $('q').value.trim().toLowerCase(), fc = $('fcat').value;
     const list = inMonth.filter(e => (!fc || catOf(e) === fc) && (!q || `${e.merchant || ''} ${e.note || ''} ${(e.tags || []).join(' ')}`.toLowerCase().includes(q)))
@@ -271,7 +292,7 @@ details summary { cursor: pointer; font-weight: 700; font-size: 0.82rem; text-tr
       const tr = el('tr');
       const d = el('td', 'date', `${MONTHS[Number(e.date.slice(5, 7)) - 1].slice(0, 3)} ${Number(e.date.slice(8, 10))}`);
       const m = el('td', 'm', e.merchant || 'Unknown');
-      const extra = [e.note, e.card ? `card ••${e.card}` : '', e.currency && e.currency !== cur() ? `${Number(e.amount).toFixed(2)} ${e.currency}` : ''].filter(Boolean).join(' · ');
+      const extra = [e.deductible ? `tax: ${e.deductible === true ? 'deductible' : e.deductible}` : '', e.note, e.card ? `card ••${e.card}` : '', e.currency && e.currency !== cur() ? `${Number(e.amount).toFixed(2)} ${e.currency}` : ''].filter(Boolean).join(' · ');
       if (extra) m.append(el('small', null, extra));
       m.append(el('small', 'show-s', catOf(e)));
       const c = el('td', 'hide-s');

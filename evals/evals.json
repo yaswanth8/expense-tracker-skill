@@ -83,6 +83,38 @@
         "Names Groceries as heading over its budget",
         "No lecture or unsolicited financial advice"
       ]
+    },
+    {
+      "id": 6,
+      "name": "year-end-tax-summary",
+      "prompt": "it's december, can you give me my deductible stuff for 2026 so I can send it to my CPA? the red cross donation was $300 and I have the email receipt",
+      "files": [
+        "evals/files/expenses.json"
+      ],
+      "expected_output": "Marks the Red Cross gift deductible (charity) with the receipt noted, runs the --tax 2026 summary, exports a CSV of deductible rows, mentions the $250 written-acknowledgment rule, says it is a record and not tax advice.",
+      "assertions": [
+        "Uses summarize.py --tax 2026 or an equivalent per-type total",
+        "Mentions that a gift of $250 or more needs a written acknowledgment from the charity",
+        "Produces or offers a CSV with only the deductible expenses",
+        "Does not claim any expense is deductible without the user saying so",
+        "States this is a record for the preparer, not tax advice"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "goal-and-best-card",
+      "prompt": "I want to save $6,000 for an emergency fund by June 2027, I have $1,000 so far. Also which of my cards should I use for groceries? Amex Gold is 4x on groceries and dining, my Citi Double Cash is 2% on everything.",
+      "files": [
+        "evals/files/expenses.json"
+      ],
+      "expected_output": "Saves the goal to settings.goals, says about $833 a month is needed from December 2026, saves both cards with last4 unknown and rates as given, and names Amex Gold for groceries (4x at about 1 cent per point = 4% vs 2%), noting point value is an assumption.",
+      "assertions": [
+        "Saves the goal with target 6000, saved 1000 and by 2027-06",
+        "Gives a monthly amount needed between 700 and 900",
+        "Recommends Amex Gold for groceries",
+        "States the point value assumption (about 1 cent per point) or asks for it",
+        "Does not store a full card number"
+      ]
     }
   ]
 }

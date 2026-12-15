@@ -115,5 +115,46 @@ class NewInV11(unittest.TestCase):
             self.assertEqual((len(y["months"]), y["count"], y["highest_month"]["month"]), (4, 8, "2026-11"))
 
 
+class NewInV12(unittest.TestCase):
+    def test_tax_summary_and_export(self):
+        rows = [{"date": "2026-03-01", "merchant": "Red Cross", "amount": 300, "category": "Gifts & giving", "deductible": "charity", "receipt": "redcross.pdf"},
+                {"date": "2026-05-10", "merchant": "CVS", "amount": 42.5, "category": "Health", "deductible": "medical"},
+                {"date": "2026-05-11", "merchant": "Chipotle", "amount": 12, "category": "Dining"},
+                {"date": "2025-12-30", "merchant": "UNICEF", "amount": 50, "deductible": "charity"}]
+        with tempfile.TemporaryDirectory() as t:
+            p = write(t, "e.json", rows)
+            r = json.loads(run("summarize.py", p, "--tax", "2026", "--json"))
+            self.assertEqual((r["total"], r["count"]), (342.5, 2))
+            self.assertEqual([m["merchant"] for m in r["missingReceipt"]], ["CVS"])
+            self.assertEqual([m["merchant"] for m in r["needsAcknowledgment"]], ["Red Cross"])
+            self.assertIn("not tax advice", run("summarize.py", p, "--tax", "2026"))
+            run("summarize.py", p, "--tax", "2026", "--csv", os.path.join(t, "tax.csv"))
+            lines = open(os.path.join(t, "tax.csv")).read().splitlines()
+            self.assertEqual(len(lines), 3)
+            self.assertIn("deductible", lines[0])
+
+    def test_goals(self):
+        rows = [{"date": f"2026-{m}-05", "merchant": "Rent", "amount": 2000, "category": "Housing"} for m in ("09", "10", "11")]
+        settings = {"monthlyIncome": 3000, "goals": [
+            {"name": "Emergency fund", "target": 6000, "saved": 1000, "by": "2027-06", "contributions": [{"date": "2026-11-30", "amount": 600}]},
+            {"name": "Laptop", "target": 1500, "saved": 1500}]}
+        with tempfile.TemporaryDirectory() as t:
+            g = json.loads(run("summarize.py", write(t, "e.json", rows), "--goals", "--settings", write(t, "s.json", settings), "--today", "2026-12-15", "--json"))
+        ef, lap = g["goals"]
+        self.assertEqual((ef["saved"], ef["monthsLeft"], ef["perMonth"], ef["status"]), (1600.0, 6, 733.33, "behind"))
+        self.assertEqual(lap["status"], "reached")
+        self.assertEqual((g["avgSpend"], g["room"]), (2000.0, 1000.0))
+
+    def test_best_card_and_missed(self):
+        rows = [{"date": "2026-11-05", "merchant": "Chipotle", "amount": 100, "category": "Dining", "card": "2222"},
+                {"date": "2026-11-06", "merchant": "Safeway", "amount": 200, "category": "Groceries", "card": "1111"}]
+        settings = {"cards": [{"name": "Gold", "last4": "1111", "unit": "x", "pointValue": 1.5, "rates": {"Dining": 4, "Groceries": 4, "*": 1}},
+                              {"name": "Cash", "last4": "2222", "rates": {"*": 2}}]}
+        with tempfile.TemporaryDirectory() as t:
+            c = json.loads(run("summarize.py", write(t, "e.json", rows), "--cards", "--settings", write(t, "s.json", settings), "--today", "2026-12-15", "--json"))
+        self.assertEqual([(b["category"], b["card"], b["rate"]) for b in c["best"]], [("Groceries", "Gold", 6.0), ("Dining", "Gold", 6.0)])
+        self.assertEqual(c["missed"], 4.0)
+
+
 if __name__ == "__main__":
     unittest.main()

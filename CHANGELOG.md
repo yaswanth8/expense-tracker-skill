@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (2026-12-15)
+- **Tax and receipts**: `deductible` (charity, medical, business, education, home-office, other) and `receipt` on expenses. `summarize.py --tax 2026` gives the year's deductible totals by type, expenses with no receipt saved, and charity gifts of $250+ that need a written acknowledgment; `--tax 2026 --csv` exports just those rows for a tax preparer.
+- **Savings goals**: goals with a target, date and contributions in `meta/settings.goals`. `summarize.py --goals` shows progress, the monthly amount each goal needs, on-track or behind, and (with `monthlyIncome`) whether spending leaves room. The dashboard shows goal progress bars.
+- **Best card per category**: save cards with their reward rates; `summarize.py --cards` names the best card for each category over the last 12 months and the rewards missed on expenses paid with another card.
+- New `references/tax-goals-cards.md`; 3 new tests, 2 new evals.
+
 ## 1.1.0 (2026-12-10)
 - **Budget pace**: for the month in progress, summaries project the month-end total and name categories on pace to go over budget. The dashboard shows "on pace for" under the daily average.
 - **Split bills**: `share` records the user's part of a group bill; every total counts only that part.

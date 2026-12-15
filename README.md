@@ -38,6 +38,9 @@ Biggest: Delta Air Lines $189.00 (Nov 3). Top merchants: Trader Joe's $210, Uber
 - **Budget pace.** Mid-month, it projects where you'll land by month-end and names the categories heading over budget, before they go over.
 - **Split bills and trips.** Paid for the group? It records your share only. Tag expenses ("the Goa trip", "wedding") and ask for that tag's total any time.
 - **Repeating charges and year in review.** Finds what you pay every month (with the yearly cost) and gives a month-by-month view of the whole year.
+- **Tax-time ready.** Mark expenses deductible (charity, medical, business...) with where the receipt is. At year end you get totals by type, the receipts still missing, and a CSV for your tax preparer.
+- **Savings goals.** Set a target and a date; it tracks progress, tells you the monthly amount needed, and checks whether your spending leaves room for it.
+- **Best card for each category.** Tell it your cards' reward rates and it names the card to use for groceries, dining or travel, and what you missed by using another one.
 - **Asks little.** Only when the amount is unreadable, or a receipt looks like one you already logged.
 - **Private by design.** Card numbers are cut to the last 4 digits. Addresses and barcodes are never stored.
 

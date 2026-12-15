@@ -7,9 +7,19 @@ Usage:
   python3 summarize.py expenses.json --tag trip-goa [--json]    # everything with that tag, any month
   python3 summarize.py expenses.json --recurring [--json]       # charges that repeat monthly
   python3 summarize.py expenses.json --csv out.csv [--month 2026-11] [--tag X]
+  python3 summarize.py expenses.json --tax 2026 [--csv tax-2026.csv]  # deductible expenses by type, receipts missing
+  python3 summarize.py expenses.json --goals --settings settings.json  # savings goals: progress, monthly need, room
+  python3 summarize.py expenses.json --cards --settings settings.json  # best card per category, rewards missed
 
 expenses.json: a list of expense objects, {"<id>": {...}}, or prepare_expenses.py output.
-settings.json: {"currency": "USD", "monthlyBudget": 2000, "budgets": {"Groceries": 450}}.
+settings.json: {"currency": "USD", "monthlyBudget": 2000, "budgets": {"Groceries": 450},
+  "monthlyIncome": 6000,
+  "goals": [{"name": "Emergency fund", "target": 10000, "saved": 2500, "by": "2027-06",
+             "contributions": [{"date": "2026-11-30", "amount": 400}]}],
+  "cards": [{"name": "Amex Gold", "last4": "1004", "unit": "x", "pointValue": 1.0,
+             "rates": {"Dining": 4, "Groceries": 4, "*": 1}, "caps": {"Groceries": 25000}}]}
+An expense can carry "deductible": "charity" | "medical" | "business" | "education" | "home-office" | "other"
+and "receipt": where the receipt is kept (file name or link).
 --month defaults to the latest month that has expenses. Amounts use "home" when present
 (the expense converted to the home currency), else "amount". Refunds (negative) net out.
 An expense split with others has "share" (the user's part, 0-1); only that part is counted.
@@ -250,10 +260,168 @@ def tag_markdown(t, cur):
             + ", ".join(f"{c['category']} {money(c['spent'], cur)}" for c in t["categories"]) + ".")
 
 
-def write_csv(expenses, path, month=None, tag=None):
-    rows = sorted((e for e in expenses if (not month or e["date"].startswith(month)) and (not tag or tag in (e.get("tags") or []))),
+# ---------- tax, goals, cards ----------
+
+ACK_LIMIT = 250  # US: a single gift of $250+ needs a written acknowledgment from the charity
+
+
+def tax_report(expenses, year):
+    rows = [e for e in expenses if e["date"].startswith(str(year)) and e.get("deductible")]
+    kinds = defaultdict(lambda: {"total": 0.0, "count": 0})
+    missing, ack = [], []
+    for e in rows:
+        k = e["deductible"] if isinstance(e["deductible"], str) else "other"
+        kinds[k]["total"] += value(e)
+        kinds[k]["count"] += 1
+        brief = {"id": e.get("id"), "date": e["date"], "merchant": e.get("merchant"), "amount": round(value(e), 2), "type": k}
+        if not e.get("receipt"):
+            missing.append(brief)
+        if k == "charity" and value(e) >= ACK_LIMIT:
+            ack.append(brief)
+    total = round(sum(v["total"] for v in kinds.values()), 2)
+    return {"year": str(year), "total": total, "count": len(rows),
+            "types": [{"type": k, "total": round(v["total"], 2), "count": v["count"]}
+                      for k, v in sorted(kinds.items(), key=lambda kv: -kv[1]["total"])],
+            "missingReceipt": missing, "needsAcknowledgment": ack}
+
+
+def tax_markdown(t, cur):
+    if not t["count"]:
+        return f"No expenses marked deductible in {t['year']}."
+    out = [f"{t['year']} deductible expenses: {money(t['total'], cur)} across {t['count']}.", "",
+           "| Type | Total | Count |", "|---|---:|---:|"]
+    out += [f"| {x['type']} | {money(x['total'], cur)} | {x['count']} |" for x in t["types"]]
+    if t["missingReceipt"]:
+        out += ["", f"No receipt saved for {len(t['missingReceipt'])}: " + ", ".join(
+            f"{m['merchant']} {money(m['amount'], cur)} ({m['date']})" for m in t["missingReceipt"][:8])
+            + (" and more." if len(t["missingReceipt"]) > 8 else ".")]
+    if t["needsAcknowledgment"]:
+        out += ["", "Gifts of $250 or more need a written acknowledgment from the charity: " + ", ".join(
+            f"{m['merchant']} {money(m['amount'], cur)}" for m in t["needsAcknowledgment"]) + "."]
+    out += ["", "A record for your tax preparer, not tax advice."]
+    return "\n".join(out)
+
+
+def months_between(a, b):
+    """Whole months from month a (YYYY-MM) to month b."""
+    return (int(b[:4]) - int(a[:4])) * 12 + int(b[5:7]) - int(a[5:7])
+
+
+def goals_report(expenses, settings, today):
+    this = today[:7]
+    full = [m for m in sorted({e["date"][:7] for e in expenses}) if m < this][-3:]
+    spend = round(sum(value(e) for e in expenses if e["date"][:7] in full) / len(full), 2) if full else None
+    income = settings.get("monthlyIncome")
+    room = round(float(income) - spend, 2) if income and spend is not None else None
+    out, need_total = [], 0.0
+    for g in settings.get("goals") or []:
+        try:
+            target = float(g.get("target"))
+        except (TypeError, ValueError):
+            continue
+        contrib = g.get("contributions") or []
+        saved = float(g.get("saved") or 0) + sum(float(c.get("amount") or 0) for c in contrib)
+        r = {"name": g.get("name"), "target": target, "saved": round(saved, 2), "left": round(max(target - saved, 0), 2),
+             "pct": min(100, round(saved / target * 100)) if target else 0, "by": g.get("by")}
+        recent = [c for c in contrib if str(c.get("date", ""))[:7] in full + [this]]
+        r["pace"] = round(sum(float(c.get("amount") or 0) for c in recent) / max(len(full), 1), 2) if contrib else None
+        if saved >= target:
+            r["status"] = "reached"
+        elif g.get("by"):
+            n = months_between(this, str(g["by"])[:7])
+            if n <= 0:
+                r["status"] = "past due"
+            else:
+                r["perMonth"] = round((target - saved) / n, 2)
+                r["monthsLeft"] = n
+                need_total += r["perMonth"]
+                r["status"] = "on track" if r["pace"] is not None and r["pace"] >= r["perMonth"] else ("behind" if r["pace"] is not None else "no saves logged")
+        else:
+            r["status"] = "no date"
+        out.append(r)
+    return {"goals": out, "needPerMonth": round(need_total, 2), "avgSpend": spend, "income": income, "room": room}
+
+
+def goals_markdown(g, cur):
+    if not g["goals"]:
+        return "No savings goals yet. Give a name, target and (optional) date, like \"$10,000 emergency fund by June 2027\"."
+    out = ["| Goal | Saved | Target | Progress | Needs |", "|---|---:|---:|---:|---|"]
+    for r in g["goals"]:
+        need = f"{money(r['perMonth'], cur)}/month to {r['by']}" if r.get("perMonth") else r["status"]
+        out.append(f"| {r['name']} | {money(r['saved'], cur)} | {money(r['target'], cur)} | {r['pct']}% | {need} ({r['status']}) |" if r.get("perMonth") else
+                   f"| {r['name']} | {money(r['saved'], cur)} | {money(r['target'], cur)} | {r['pct']}% | {need} |")
+    if g["room"] is not None:
+        line = f"Income {money(float(g['income']), cur)} minus average spending {money(g['avgSpend'], cur)} leaves {money(g['room'], cur)} a month"
+        line += f"; your dated goals need {money(g['needPerMonth'], cur)}." if g["needPerMonth"] else "."
+        if g["needPerMonth"] > g["room"]:
+            line += f" That is {money(g['needPerMonth'] - g['room'], cur)} short: push a date out or trim spending."
+        out += ["", line]
+    elif g["needPerMonth"]:
+        out += ["", f"Dated goals need {money(g['needPerMonth'], cur)} a month in total."]
+    return "\n".join(out)
+
+
+def card_rate(card, category):
+    """Effective reward as a fraction of spend: % cash back, or points x pointValue cents."""
+    rates = card.get("rates") or {}
+    r = rates.get(category, rates.get("*", 0))
+    try:
+        r = float(r)
+    except (TypeError, ValueError):
+        return 0.0
+    if str(card.get("unit", "%")).lower() in ("x", "points", "miles"):
+        return r * float(card.get("pointValue") or 1.0) / 100
+    return r / 100
+
+
+def cards_report(expenses, settings, today, months=12):
+    cards = [c for c in settings.get("cards") or [] if c.get("name")]
+    since = today[:7]
+    for _ in range(months):
+        since = prev_month(since)
+    rows = [e for e in expenses if e["date"][:7] > since and value(e) > 0]
+    by_cat = defaultdict(float)
+    for e in rows:
+        by_cat[e.get("category") or "Other"] += value(e)
+    by_last4 = {str(c.get("last4")): c for c in cards if c.get("last4")}
+    best, missed = [], 0.0
+    for cat, spend in sorted(by_cat.items(), key=lambda kv: -kv[1]):
+        if not cards:
+            break
+        top = max(cards, key=lambda c: card_rate(c, cat))
+        rate = card_rate(top, cat)
+        cap = (top.get("caps") or {}).get(cat)
+        earned = min(spend, float(cap)) * rate + max(spend - float(cap), 0) * card_rate(top, "*") if cap else spend * rate
+        best.append({"category": cat, "card": top["name"], "rate": round(rate * 100, 2), "spend": round(spend, 2),
+                     "rewards": round(earned, 2), "cap": cap})
+    for e in rows:
+        used = by_last4.get(str(e.get("card")))
+        if used:
+            cat = e.get("category") or "Other"
+            gap = max(card_rate(c, cat) for c in cards) - card_rate(used, cat)
+            missed += value(e) * gap
+    return {"since": since, "months": months, "best": best, "missed": round(missed, 2),
+            "tracked": sum(1 for e in rows if str(e.get("card")) in by_last4), "count": len(rows)}
+
+
+def cards_markdown(c, cur):
+    if not c["best"]:
+        return "No cards saved yet. List each card with its reward rates (for example \"Amex Gold: 4x dining and groceries, 1x else\")."
+    out = ["| Category | Use | Reward | Spend (12 mo) | Rewards |", "|---|---|---:|---:|---:|"]
+    out += [f"| {b['category']} | {b['card']} | {b['rate']:g}% | {money(b['spend'], cur)} | {money(b['rewards'], cur)} |" for b in c["best"]]
+    if c["tracked"]:
+        out.append("")
+        out.append(f"Using the best card every time would have earned {money(c['missed'], cur)} more on the {c['tracked']} expenses with a known card."
+                   if c["missed"] >= 1 else "You already use the best card on the expenses with a known card.")
+    out += ["", "Rates are the ones you saved; check caps, annual fees and rotating categories with the card issuer."]
+    return "\n".join(out)
+
+
+def write_csv(expenses, path, month=None, tag=None, tax_year=None):
+    rows = sorted((e for e in expenses if (not month or e["date"].startswith(month)) and (not tag or tag in (e.get("tags") or []))
+                   and (not tax_year or (e["date"].startswith(tax_year) and e.get("deductible")))),
                   key=lambda e: (e["date"], e.get("merchant", "")))
-    cols = ["date", "merchant", "amount", "currency", "home", "share", "category", "tags", "tax", "tip", "card", "note", "id"]
+    cols = ["date", "merchant", "amount", "currency", "home", "share", "category", "tags", "tax", "tip", "card", "deductible", "receipt", "note", "id"]
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
@@ -265,19 +433,30 @@ def write_csv(expenses, path, month=None, tag=None):
 def main():
     argv = sys.argv[1:]
     opt = lambda n: argv[argv.index(n) + 1] if n in argv and argv.index(n) + 1 < len(argv) else None
-    pos = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--month", "--settings", "--csv", "--today", "--year", "--tag"))]
+    pos = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--month", "--settings", "--csv", "--today", "--year", "--tag", "--tax"))]
     if not pos:
         print(__doc__, file=sys.stderr)
         sys.exit(2)
     expenses = load(pos[0])
     month = opt("--month")
     if opt("--csv"):
-        n = write_csv(expenses, opt("--csv"), month, opt("--tag"))
+        n = write_csv(expenses, opt("--csv"), month, opt("--tag"), opt("--tax"))
         print(f"Wrote {n} expenses to {opt('--csv')}")
         return
     settings = json.load(open(opt("--settings"), encoding="utf-8")) if opt("--settings") else {}
     cur = (settings.get("currency") or (expenses[0].get("currency") if expenses else None) or "USD").upper()
     as_json = "--json" in argv
+    import datetime
+    today = opt("--today") or datetime.date.today().isoformat()
+    if opt("--tax"):
+        r = tax_report(expenses, opt("--tax"))
+        print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else tax_markdown(r, cur))
+        return
+    for flag, fn, md in (("--goals", goals_report, goals_markdown), ("--cards", cards_report, cards_markdown)):
+        if flag in argv:
+            r = fn(expenses, settings, today)
+            print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else md(r, cur))
+            return
     for flag, fn, md in (("--year", year_review, year_markdown), ("--tag", tag_report, tag_markdown)):
         if opt(flag):
             r = fn(expenses, opt(flag))
@@ -292,8 +471,7 @@ def main():
         if not month:
             print("No expenses logged yet.")
             return
-    import datetime
-    s = summarize(expenses, month, settings, opt("--today") or datetime.date.today().isoformat())
+    s = summarize(expenses, month, settings, today)
     print(json.dumps(s, ensure_ascii=False, indent=1) if as_json else markdown(s))
 
 

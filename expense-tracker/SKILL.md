@@ -1,11 +1,11 @@
 ---
 name: expense-tracker
-description: Logs expenses from receipts (photos, PDFs, pasted text, order emails, bank CSVs) or quick notes like "spent $12 on lunch", saves them to a private Expenses dashboard, and answers spending questions with monthly summaries, budget pace, trip or tag totals, repeating charges and year-in-review reports. Use whenever the user shares a receipt, says they spent or paid for something, splits a bill, wants to track, categorize or export spending, asks how much they spent (this month, on a trip, this year), sets a budget, or asks if they are on track, even if they never say "expense tracker". Not for business accounting, taxes or invoicing others.
+description: Logs expenses from receipts (photos, PDFs, pasted text, order emails, bank CSVs) or quick notes like "spent $12 on lunch", saves them to a private Expenses dashboard, and answers spending questions with monthly summaries, budget pace, trip or tag totals, repeating charges, year-in-review, deductible totals, savings-goal progress and best-card-per-category reports. Use whenever the user shares a receipt, says they spent or paid for something, splits a bill, wants to track, categorize or export spending, asks how much they spent (this month, on a trip, this year), sets a budget or savings goal, marks something tax-deductible, wants a year-end tax summary, or asks which credit card to use, even if they never say "expense tracker". Not for business accounting, filing taxes or invoicing others.
 ---
 
 # Expense Tracker
 
-Version: 1.1.0 · Source and updates: https://github.com/yaswanth8/expense-tracker-skill
+Version: 1.2.0 · Source and updates: https://github.com/yaswanth8/expense-tracker-skill
 
 Turn receipts and quick notes into a clean expense list on a private dashboard, and answer "where did my money go?" with real numbers.
 
@@ -22,6 +22,7 @@ Rules that matter most:
 - **Import**: a bank or card statement. Section 3 per row; skip card payments and own-account transfers; save in one batch.
 - **Summarize**: "how much did I spend", "am I on track", "this year", "the Goa trip", "what repeats every month", or a scheduled run. Section 5.
 - **Manage**: fix, recategorize, tag, delete, budgets, home currency, export. Section 6.
+- **Plan**: deductible tags and the year-end tax summary, savings goals, best card per category. Section 7.
 
 Several jobs in one message: log first, then summarize.
 
@@ -39,7 +40,7 @@ Several jobs in one message: log first, then summarize.
 
 ```json
 {"date": "2026-11-25", "merchant": "Trader Joe's", "amount": 48.17, "currency": "USD", "category": "Groceries",
- "tax": 1.92, "tip": null, "card": "4821", "tags": [], "share": null, "note": "", "source": "photo"}
+ "tax": 1.92, "tip": null, "card": "4821", "tags": [], "share": null, "deductible": null, "receipt": null, "note": "", "source": "photo"}
 ```
 
 - **amount**: the final total paid, after discounts, with tax and tip (handwritten tips too).
@@ -102,14 +103,22 @@ Answer the question asked; "how much on coffee?" is one line. Mention patterns o
 - **Export**: `summarize.py expenses.json --csv out.csv [--month 2026-11] [--tag trip-goa]`, then hand over the file (or a CSV code block without code).
 - **Home currency change**: update settings; older expenses keep their saved `home` amounts.
 
+## 7. Plan: taxes, goals, cards
+
+Read `references/tax-goals-cards.md` first. In short:
+- **Deductible**: set `deductible` (charity, medical, business, education, home-office, other) only when the user says so, and `receipt` to where the proof is. Year end: `summarize.py expenses.json --tax 2026 [--csv tax-2026.csv]` gives totals by type, missing receipts and gifts needing a charity letter. A record, not tax advice.
+- **Savings goals**: `meta/settings.goals` with target, optional `by` month and dated contributions. `--goals --settings settings.json` gives progress, the monthly amount needed, on-track status and, with `monthlyIncome`, whether spending leaves room.
+- **Best card**: `meta/settings.cards` with the user's reward rates. `--cards --settings settings.json` names the best card per category and the rewards missed.
+
 ## Files
 
 | File | When |
 |---|---|
 | `references/categories.md` | category choice, splits, refunds, transfers |
 | `references/scheduling.md` | monthly summary on a schedule |
+| `references/tax-goals-cards.md` | deductible tags, tax summary, savings goals, card rewards |
 | `scripts/parse_receipt.py` | receipt text |
 | `scripts/prepare_expenses.py` | cleaning, ids, tags, shares, duplicates, CSV import |
-| `scripts/summarize.py` | month, pace, tag, year, recurring, CSV export |
+| `scripts/summarize.py` | month, pace, tag, year, recurring, tax, goals, cards, CSV export |
 | `scripts/check_update.py` | update check |
 | `assets/expenses.html` | first dashboard publish |

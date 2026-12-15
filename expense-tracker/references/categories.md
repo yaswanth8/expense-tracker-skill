@@ -28,5 +28,5 @@ Use exactly these names. The dashboard, budgets and summaries group by them, so 
 - **Coffee beans at a supermarket** are Groceries; coffee at a cafe is Dining.
 - **Refunds**: negative amount, original category, merchant as on the refund.
 - **Not expenses, skip on import**: credit card payments, transfers between the user's own accounts, ATM withdrawals already logged as cash spending, salary and other income. Say how many rows you skipped and why in one line.
-- **Reimbursable / work expenses**: log them normally and add `"note": "reimbursable"` so they can be filtered later. This skill isn't an accounting or tax tool; say so if asked for tax treatment.
+- **Reimbursable / work expenses**: log them normally and add `"note": "reimbursable"` so they can be filtered later. For personal deductions use the `deductible` field (`tax-goals-cards.md`); this skill isn't an accounting tool.
 - **Splitting a bill with friends**: log only the user's share, with `"note": "split, total $X"`.
