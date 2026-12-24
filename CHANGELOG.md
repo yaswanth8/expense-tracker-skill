@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 (2026-12-24)
+- **Safe to spend**: `summarize.py --safe` gives a daily amount for the rest of the month, after what is spent and the repeating charges still to come, plus what is left per category.
+- **Money to get back**: `returnBy` and `owed` on an expense; `--back` lists return windows closing soon and who still owes you.
+- **Fixed**: `prepare_expenses.py` dropped the `deductible` and `receipt` fields on save, so tax tags from 1.2.0 were lost. They are kept now.
+- 3 new tests, 1 new eval; README version line corrected.
+
 ## 1.2.0 (2026-12-15)
 - **Tax and receipts**: `deductible` (charity, medical, business, education, home-office, other) and `receipt` on expenses. `summarize.py --tax 2026` gives the year's deductible totals by type, expenses with no receipt saved, and charity gifts of $250+ that need a written acknowledgment; `--tax 2026 --csv` exports just those rows for a tax preparer.
 - **Savings goals**: goals with a target, date and contributions in `meta/settings.goals`. `summarize.py --goals` shows progress, the monthly amount each goal needs, on-track or behind, and (with `monthlyIncome`) whether spending leaves room. The dashboard shows goal progress bars.

@@ -306,6 +306,25 @@ def main():
                 e["share"] = round(share, 4)
             elif share != 1:
                 warnings.append(f"item {n}: share {share} ignored; use your part as 0-1 (0.5 = half)")
+        if raw.get("deductible"):
+            e["deductible"] = raw["deductible"] if raw["deductible"] is True else str(raw["deductible"]).strip().lower()
+        if raw.get("receipt"):
+            e["receipt"] = CARD_LIKE.sub("[card]", str(raw["receipt"])).strip()[:200]
+        if raw.get("returnBy"):
+            by = parse_date(str(raw["returnBy"]))
+            if by:
+                e["returnBy"] = by
+            else:
+                warnings.append(f"item {n}: could not read returnBy {raw['returnBy']}; use YYYY-MM-DD")
+        owed = []
+        for o in raw.get("owed") if isinstance(raw.get("owed"), list) else []:
+            v = to_amount(o.get("amount")) if isinstance(o, dict) else None
+            if v and o.get("who"):
+                owed.append({"who": str(o["who"]).strip()[:60], "amount": v, "paid": bool(o.get("paid"))})
+            else:
+                warnings.append(f"item {n}: an owed entry needs who and amount")
+        if owed:
+            e["owed"] = owed
         e["source"] = raw.get("source") or "text"
         e["created"] = now
 

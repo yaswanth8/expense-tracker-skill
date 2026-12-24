@@ -10,6 +10,8 @@ Usage:
   python3 summarize.py expenses.json --tax 2026 [--csv tax-2026.csv]  # deductible expenses by type, receipts missing
   python3 summarize.py expenses.json --goals --settings settings.json  # savings goals: progress, monthly need, room
   python3 summarize.py expenses.json --cards --settings settings.json  # best card per category, rewards missed
+  python3 summarize.py expenses.json --safe --settings settings.json   # what is safe to spend per day until month-end
+  python3 summarize.py expenses.json --back [--days 14]                # money to get back: return windows, who owes you
 
 expenses.json: a list of expense objects, {"<id>": {...}}, or prepare_expenses.py output.
 settings.json: {"currency": "USD", "monthlyBudget": 2000, "budgets": {"Groceries": 450},
@@ -20,6 +22,8 @@ settings.json: {"currency": "USD", "monthlyBudget": 2000, "budgets": {"Groceries
              "rates": {"Dining": 4, "Groceries": 4, "*": 1}, "caps": {"Groceries": 25000}}]}
 An expense can carry "deductible": "charity" | "medical" | "business" | "education" | "home-office" | "other"
 and "receipt": where the receipt is kept (file name or link).
+"returnBy": "2026-12-20" is the last day to return it (remove it once returned or kept), and
+"owed": [{"who": "Ana", "amount": 30, "paid": false}] is what others still have to pay the user back.
 --month defaults to the latest month that has expenses. Amounts use "home" when present
 (the expense converted to the home currency), else "amount". Refunds (negative) net out.
 An expense split with others has "share" (the user's part, 0-1); only that part is counted.
@@ -417,6 +421,85 @@ def cards_markdown(c, cur):
     return "\n".join(out)
 
 
+# ---------- safe to spend, money back ----------
+
+def safe_report(expenses, settings, today):
+    """Budget left after this month's spending and the monthly charges that have not landed yet, per day."""
+    month = today[:7]
+    this = [e for e in expenses if e["date"][:7] == month and e["date"] <= today]
+    spent = round(sum(value(e) for e in this), 2)
+    days_left = days_in(month) - int(today[8:10]) + 1
+    seen = {e.get("merchant") for e in this}
+    before = [e for e in expenses if e["date"][:7] < month]
+    # A charge that stopped (nothing last month) is not expected again.
+    due = [r for r in recurring(before) if r["merchant"] not in seen and prev_month(month) in r["months"]]
+    upcoming = round(sum(r["monthly"] for r in due), 2)
+    budget = settings.get("monthlyBudget")
+    left = round(float(budget) - spent - upcoming, 2) if budget else None
+    by_cat = defaultdict(float)
+    for e in this:
+        by_cat[e.get("category") or "Other"] += value(e)
+    cats = [{"category": c, "left": round(b - by_cat.get(c, 0), 2), "perDay": round(max(b - by_cat.get(c, 0), 0) / days_left, 2)}
+            for c, b in (settings.get("budgets") or {}).items() if b]
+    return {"today": today, "daysLeft": days_left, "spent": spent, "budget": budget,
+            "expected": [{"merchant": r["merchant"], "amount": r["monthly"]} for r in due], "expectedTotal": upcoming,
+            "left": left, "perDay": round(max(left, 0) / days_left, 2) if left is not None else None,
+            "categories": sorted(cats, key=lambda c: c["left"])}
+
+
+def safe_markdown(s, cur):
+    n = f"{s['daysLeft']} day{'s' if s['daysLeft'] != 1 else ''}"
+    out = []
+    if s["left"] is None:
+        out.append("No monthly budget is set, so there is no safe-to-spend figure. Give me a monthly amount to work with.")
+    elif s["left"] <= 0:
+        out.append(f"Nothing left to spend: {money(-s['left'], cur)} over your {money(s['budget'], cur)} budget once expected charges land, with {n} to go.")
+    else:
+        out.append(f"Safe to spend: {money(s['perDay'], cur)} a day for the next {n} ({money(s['left'], cur)} left of {money(s['budget'], cur)}).")
+    if s["expected"]:
+        out.append("Already set aside for charges that usually land this month: " + ", ".join(f"{x['merchant']} {money(x['amount'], cur)}" for x in s["expected"]) + ".")
+    if s["categories"]:
+        out += ["", "| Category | Left | Per day |", "|---|---:|---:|"]
+        out += [f"| {c['category']} | {money(c['left'], cur)} | {money(c['perDay'], cur)} |" for c in s["categories"]]
+    return "\n".join(out)
+
+
+def back_report(expenses, today, days=14):
+    from datetime import date
+    returns, people = [], defaultdict(lambda: {"total": 0.0, "items": []})
+    for e in expenses:
+        cur = (e.get("currency") or "").upper()
+        try:
+            left = (date.fromisoformat(str(e.get("returnBy"))[:10]) - date.fromisoformat(today)).days
+        except ValueError:
+            left = None
+        if left is not None and 0 <= left <= days:
+            returns.append({"id": e.get("id"), "merchant": e.get("merchant"), "amount": e.get("amount"), "currency": cur,
+                            "returnBy": e["returnBy"], "daysLeft": left})
+        for o in e.get("owed") or []:
+            if not o.get("paid"):
+                p = people[(o.get("who") or "Someone", cur)]
+                p["total"] += float(o.get("amount") or 0)
+                p["items"].append({"id": e.get("id"), "for": e.get("merchant"), "date": e["date"], "amount": o.get("amount")})
+    return {"returns": sorted(returns, key=lambda r: r["returnBy"]),
+            "owed": sorted(({"who": w, "currency": c, "total": round(p["total"], 2), "items": sorted(p["items"], key=lambda i: i["date"])}
+                            for (w, c), p in people.items()), key=lambda p: -p["total"])}
+
+
+def back_markdown(b, cur):
+    if not b["returns"] and not b["owed"]:
+        return "Nothing to get back: no return window is closing soon and nobody owes you."
+    out = []
+    if b["returns"]:
+        out.append("**Return by**")
+        out += [f"- {r['merchant']} {money(float(r['amount']), r['currency'] or cur)}: {r['returnBy']} "
+                f"({'today' if r['daysLeft'] == 0 else str(r['daysLeft']) + ' days left' if r['daysLeft'] > 1 else '1 day left'})" for r in b["returns"]]
+    if b["owed"]:
+        out += ([""] if out else []) + ["**Owed to you**"]
+        out += [f"- {p['who']}: {money(p['total'], p['currency'] or cur)} (" + ", ".join(f"{i['for']} {i['date']}" for i in p["items"]) + ")" for p in b["owed"]]
+    return "\n".join(out)
+
+
 def write_csv(expenses, path, month=None, tag=None, tax_year=None):
     rows = sorted((e for e in expenses if (not month or e["date"].startswith(month)) and (not tag or tag in (e.get("tags") or []))
                    and (not tax_year or (e["date"].startswith(tax_year) and e.get("deductible")))),
@@ -433,7 +516,7 @@ def write_csv(expenses, path, month=None, tag=None, tax_year=None):
 def main():
     argv = sys.argv[1:]
     opt = lambda n: argv[argv.index(n) + 1] if n in argv and argv.index(n) + 1 < len(argv) else None
-    pos = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--month", "--settings", "--csv", "--today", "--year", "--tag", "--tax"))]
+    pos = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--month", "--settings", "--csv", "--today", "--year", "--tag", "--tax", "--days"))]
     if not pos:
         print(__doc__, file=sys.stderr)
         sys.exit(2)
@@ -452,7 +535,11 @@ def main():
         r = tax_report(expenses, opt("--tax"))
         print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else tax_markdown(r, cur))
         return
-    for flag, fn, md in (("--goals", goals_report, goals_markdown), ("--cards", cards_report, cards_markdown)):
+    if "--back" in argv:
+        r = back_report(expenses, today, int(opt("--days") or 14))
+        print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else back_markdown(r, cur))
+        return
+    for flag, fn, md in (("--safe", safe_report, safe_markdown), ("--goals", goals_report, goals_markdown), ("--cards", cards_report, cards_markdown)):
         if flag in argv:
             r = fn(expenses, settings, today)
             print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else md(r, cur))

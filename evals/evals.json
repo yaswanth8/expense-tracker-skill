@@ -115,6 +115,22 @@
         "States the point value assumption (about 1 cent per point) or asks for it",
         "Does not store a full card number"
       ]
+    },
+    {
+      "id": 8,
+      "name": "safe-to-spend",
+      "prompt": "can I afford to eat out this week? what do I have left per day this month",
+      "files": [
+        "evals/files/expenses.json",
+        "evals/files/settings.json"
+      ],
+      "expected_output": "Runs the safe-to-spend report, leads with a per-day amount, names the repeating charges it held back and any category that is used up.",
+      "assertions": [
+        "Uses summarize.py --safe or the same calculation",
+        "Leads with one per-day amount",
+        "Subtracts repeating charges that have not landed yet",
+        "Gives no lecture or investment advice"
+      ]
     }
   ]
 }
