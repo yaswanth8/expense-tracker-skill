@@ -155,6 +155,40 @@ class NewInV12(unittest.TestCase):
         self.assertEqual([(b["category"], b["card"], b["rate"]) for b in c["best"]], [("Groceries", "Gold", 6.0), ("Dining", "Gold", 6.0)])
         self.assertEqual(c["missed"], 4.0)
 
+    def test_prepare_keeps_tax_return_and_owed_fields(self):
+        raw = [{"date": "2026-12-01", "merchant": "Best Buy", "amount": 200, "deductible": "Business", "receipt": "bb.pdf",
+                "returnBy": "2026-12-16", "owed": [{"who": "Ana", "amount": "50"}, {"who": "Ben"}]}]
+        with tempfile.TemporaryDirectory() as t:
+            r = json.loads(run("prepare_expenses.py", write(t, "n.json", raw), "--today", "2026-12-02"))
+        d = r["docs"][0]["data"]
+        self.assertEqual((d["deductible"], d["receipt"], d["returnBy"]), ("business", "bb.pdf", "2026-12-16"))
+        self.assertEqual(d["owed"], [{"who": "Ana", "amount": 50.0, "paid": False}])
+        self.assertTrue(any("owed" in w for w in r["warnings"]))
+
+    def test_safe_to_spend(self):
+        rows = [{"date": f"2026-{m}-20", "merchant": "Gym", "amount": 50, "category": "Health"} for m in ("09", "10", "11")]
+        rows += [{"date": f"2026-{m}-02", "merchant": "Old App", "amount": 9, "category": "Other"} for m in ("08", "09", "10")]
+        rows += [{"date": "2026-12-03", "merchant": "Safeway", "amount": 250, "category": "Groceries"}]
+        st = {"monthlyBudget": 1000, "budgets": {"Groceries": 400}}
+        with tempfile.TemporaryDirectory() as t:
+            args = (write(t, "e.json", rows), "--safe", "--settings", write(t, "s.json", st), "--today", "2026-12-12")
+            s = json.loads(run("summarize.py", *args, "--json"))
+            md = run("summarize.py", *args)
+        self.assertEqual([x["merchant"] for x in s["expected"]], ["Gym"])
+        self.assertEqual((s["daysLeft"], s["left"], s["perDay"]), (20, 700.0, 35.0))
+        self.assertEqual(s["categories"][0]["perDay"], 7.5)
+        self.assertIn("$35.00 a day", md)
+
+    def test_money_back(self):
+        rows = [{"date": "2026-12-01", "merchant": "Zara", "amount": 80, "currency": "USD", "returnBy": "2026-12-15"},
+                {"date": "2026-11-01", "merchant": "Gap", "amount": 40, "returnBy": "2026-12-01"},
+                {"date": "2026-12-05", "merchant": "Nobu", "amount": 120, "currency": "USD", "share": 0.5,
+                 "owed": [{"who": "Ana", "amount": 30}, {"who": "Ben", "amount": 30, "paid": True}]}]
+        with tempfile.TemporaryDirectory() as t:
+            b = json.loads(run("summarize.py", write(t, "e.json", rows), "--back", "--today", "2026-12-12", "--json"))
+        self.assertEqual([(r["merchant"], r["daysLeft"]) for r in b["returns"]], [("Zara", 3)])
+        self.assertEqual([(p["who"], p["total"]) for p in b["owed"]], [("Ana", 30.0)])
+
 
 if __name__ == "__main__":
     unittest.main()
