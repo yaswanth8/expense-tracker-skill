@@ -12,6 +12,8 @@ Usage:
   python3 summarize.py expenses.json --cards --settings settings.json  # best card per category, rewards missed
   python3 summarize.py expenses.json --safe --settings settings.json   # what is safe to spend per day until month-end
   python3 summarize.py expenses.json --back [--days 14]                # money to get back: return windows, who owes you
+  python3 summarize.py expenses.json --find "coffee" [--from 2026-01-01] [--to 2026-06-30]  # matches, total, average, last time
+  python3 summarize.py expenses.json --unusual [--days 45]             # charges worth a second look
 
 expenses.json: a list of expense objects, {"<id>": {...}}, or prepare_expenses.py output.
 settings.json: {"currency": "USD", "monthlyBudget": 2000, "budgets": {"Groceries": 450},
@@ -500,6 +502,64 @@ def back_markdown(b, cur):
     return "\n".join(out)
 
 
+# ---------- search, second look ----------
+
+def find_report(expenses, words, start=None, end=None):
+    """Every expense with all the words in its merchant, category, note or tags."""
+    want = words.lower().split()
+    text = lambda e: " ".join([str(e.get(k) or "") for k in ("merchant", "category", "note")] + [str(t) for t in e.get("tags") or []]).lower()
+    rows = sorted((e for e in expenses if all(w in text(e) for w in want) and (not start or e["date"] >= start) and (not end or e["date"] <= end)),
+                  key=lambda e: e["date"], reverse=True)
+    spent = [e for e in rows if value(e) > 0]
+    total = round(sum(value(e) for e in rows), 2)
+    months = months_between(rows[-1]["date"][:7], rows[0]["date"][:7]) + 1 if rows else 0
+    return {"find": words, "count": len(rows), "total": total, "average": round(sum(value(e) for e in spent) / len(spent), 2) if spent else 0,
+            "perMonth": round(total / months, 2) if months else 0, "from": rows[-1]["date"] if rows else None, "last": rows[0]["date"] if rows else None,
+            "rows": [{"id": e.get("id"), "date": e["date"], "merchant": e.get("merchant"), "amount": round(value(e), 2), "category": e.get("category")} for e in rows]}
+
+
+def find_markdown(f, cur):
+    if not f["count"]:
+        return f"Nothing logged matches \"{f['find']}\"."
+    out = [f"{f['find']}: {money(f['total'], cur)} across {f['count']} expense{'s' if f['count'] != 1 else ''}"
+           + (f" since {f['from']}, about {money(f['perMonth'], cur)} a month and {money(f['average'], cur)} each" if f["count"] > 1 else "") + f". Last: {f['last']}.", ""]
+    out += [f"- {r['date']} {r['merchant']} {money(r['amount'], cur)}" for r in f["rows"][:10]]
+    if f["count"] > 10:
+        out.append(f"- and {f['count'] - 10} earlier")
+    return "\n".join(out)
+
+
+def unusual_report(expenses, today, days=45):
+    """Recent charges to double-check: charged twice, far above that merchant's usual, or a fee."""
+    from datetime import date, timedelta
+    since = (date.fromisoformat(today) - timedelta(days=days)).isoformat()
+    rows = sorted((e for e in expenses if value(e) > 0 and e["date"] <= today), key=lambda e: e["date"])
+    by_m, out = defaultdict(list), []
+    for e in rows:
+        name, v = e.get("merchant") or "Unknown", value(e)
+        past = by_m[name]
+        why = None
+        if e.get("category") == "Fees":
+            why = "a fee; many are refunded if you ask"
+        elif any(p["date"] == e["date"] and abs(value(p) - v) < 0.005 for p in past):
+            why = "same amount twice on one day; charged twice?"
+        elif len(past) >= 3:
+            vals = sorted(value(p) for p in past)
+            usual = vals[len(vals) // 2]
+            if v >= 2 * usual and v - usual >= 20:
+                why = f"usually about {usual:,.2f} here"
+        if why and e["date"] >= since:
+            out.append({"id": e.get("id"), "date": e["date"], "merchant": name, "amount": round(v, 2), "why": why})
+        past.append(e)
+    return {"since": since, "rows": sorted(out, key=lambda r: r["date"], reverse=True)}
+
+
+def unusual_markdown(u, cur):
+    if not u["rows"]:
+        return f"Nothing odd since {u['since']}: no double charges, fees or amounts far above usual."
+    return "\n".join([f"Worth a second look since {u['since']}:"] + [f"- {r['date']} {r['merchant']} {money(r['amount'], cur)}: {r['why']}" for r in u["rows"]])
+
+
 def write_csv(expenses, path, month=None, tag=None, tax_year=None):
     rows = sorted((e for e in expenses if (not month or e["date"].startswith(month)) and (not tag or tag in (e.get("tags") or []))
                    and (not tax_year or (e["date"].startswith(tax_year) and e.get("deductible")))),
@@ -516,7 +576,7 @@ def write_csv(expenses, path, month=None, tag=None, tax_year=None):
 def main():
     argv = sys.argv[1:]
     opt = lambda n: argv[argv.index(n) + 1] if n in argv and argv.index(n) + 1 < len(argv) else None
-    pos = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--month", "--settings", "--csv", "--today", "--year", "--tag", "--tax", "--days"))]
+    pos = [a for i, a in enumerate(argv) if not a.startswith("--") and (i == 0 or argv[i - 1] not in ("--month", "--settings", "--csv", "--today", "--year", "--tag", "--tax", "--days", "--find", "--from", "--to"))]
     if not pos:
         print(__doc__, file=sys.stderr)
         sys.exit(2)
@@ -538,6 +598,14 @@ def main():
     if "--back" in argv:
         r = back_report(expenses, today, int(opt("--days") or 14))
         print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else back_markdown(r, cur))
+        return
+    if opt("--find"):
+        r = find_report(expenses, opt("--find"), opt("--from"), opt("--to"))
+        print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else find_markdown(r, cur))
+        return
+    if "--unusual" in argv:
+        r = unusual_report(expenses, today, int(opt("--days") or 45))
+        print(json.dumps(r, ensure_ascii=False, indent=1) if as_json else unusual_markdown(r, cur))
         return
     for flag, fn, md in (("--safe", safe_report, safe_markdown), ("--goals", goals_report, goals_markdown), ("--cards", cards_report, cards_markdown)):
         if flag in argv:

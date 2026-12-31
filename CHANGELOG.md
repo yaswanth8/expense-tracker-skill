@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 (2026-12-31)
+- **Find any purchase**: `summarize.py --find "coffee"` answers "how much on coffee this year?" and "when did I buy the blender?".
+- **Unusual charges**: `--unusual` lists possible double charges, amounts at least twice a merchant's usual, and bank or late fees.
+- **Fixed**: bills paid by autopay ("COMCAST AUTOPAY") were dropped from bank CSV imports as if they were card payments; paychecks were saved as refunds; `1.234,56` was misread; a third of a bill lost precision; "Order confirmation" was taken as the store name.
+- Shorter instructions; 6 back-test cases in `tests/test_backtest.py`, 1 new eval.
+
 ## 1.3.0 (2026-12-24)
 - **Safe to spend**: `summarize.py --safe` gives a daily amount for the rest of the month, after what is spent and the repeating charges still to come, plus what is left per category.
 - **Money to get back**: `returnBy` and `owed` on an expense; `--back` lists return windows closing soon and who still owes you.

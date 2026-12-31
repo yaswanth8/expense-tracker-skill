@@ -131,6 +131,18 @@
         "Subtracts repeating charges that have not landed yet",
         "Gives no lecture or investment advice"
       ]
+    },
+    {
+      "id": 9,
+      "name": "find-and-unusual",
+      "prompt": "how much have I spent on coffee this year, and does anything on my card look off?",
+      "expected_output": "Runs --find coffee and --unusual, answers the coffee total in one line, then lists odd charges as worth checking.",
+      "files": [],
+      "assertions": [
+        "Gives one coffee total with the number of purchases",
+        "Lists possible double or unusually high charges with date and amount",
+        "Says worth checking, and does not call anything fraud"
+      ]
     }
   ]
 }

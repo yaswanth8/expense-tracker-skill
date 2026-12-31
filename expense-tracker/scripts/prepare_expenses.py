@@ -70,9 +70,12 @@ RULES = [
                  "old navy, gap, uniqlo, barnes & noble, home goods, homegoods, h&m, zara, nike, adidas, apple store, ebay, etsy, flipkart, myntra, ajio, croma, shein, temu"),
 ]
 
-NOT_SPENDING = re.compile(r"payment\s*(thank|received)|autopay|online payment|transfer (to|from)|zelle to self|"
-                          r"card payment|credit card payment|interest earned|direct dep|payroll|salary|refund of payment|"
-                          r"\bach credit\b|deposit", re.I)
+# Paying the card itself and moving your own money. A biller's autopay ("Comcast autopay") is spending.
+NOT_SPENDING = re.compile(r"payment\s*[-,]?\s*(thank|received)|thank you.*payment|transfer (to|from)|zelle to self|card\s+(payment|autopay|pmt)|"
+                          r"^\W*(online|mobile|automatic|electronic|web|autopay)\s+(payment|pymt|pmt)\b|^\W*autopay\W*$|crcardpmt|refund of payment|"
+                          r"\b(chase|citi|citibank|amex|american express|discover|capital one|barclays|barclaycard|synchrony|bank of america|"
+                          r"wells fargo|apple card)\b.*\b(autopay|epay|e-payment|payment|pymt|pmt)\b", re.I)
+REFUND = re.compile(r"refund|return|reversal|credit adj|merchandise credit|cash\s?back", re.I)
 NOISE = re.compile(r"^(sq|tst|sp|pos|dd|ppd|ach|pp|paypal|apl|apple pay|gpay|google)\s*\*\s*|"
                    r"\s+#?\d{3,}.*$|\s+(store|str)\s*#?\d+.*$|\s{2,}.*$|\s+[A-Z]{2}\s*\d{5}$", re.I)
 CARD_LIKE = re.compile(r"\b(?:\d[ -]?){13,19}\b")
@@ -96,6 +99,7 @@ def clean_merchant(raw):
     prev = None
     while prev != s:
         prev, s = s, NOISE.sub("", s).strip(" *-.,")
+    s = re.sub(r"\s+(autopay|auto pay|online payment|bill ?pay(ment)?|web pmt)$", "", s, flags=re.I)
     s = re.sub(r"\s+(inc|llc|ltd|corp|co)\.?$", "", s, flags=re.I)
     s = re.sub(r"\bamzn\b.*|amazon\.com.*|amazon mktp.*", "Amazon", s, flags=re.I)
     if s.isupper() or s.islower():
@@ -153,8 +157,8 @@ def to_amount(v):
     s = str(v).strip()
     neg = s.startswith("-") or s.startswith("(") or s.endswith("-")
     s = re.sub(r"[^\d.,]", "", s)
-    if re.search(r",\d{2}$", s) and "." not in s:
-        s = s.replace(",", ".")
+    if re.search(r",\d{2}$", s):  # European 1.234,56
+        s = s.replace(".", "").replace(",", ".")
     s = s.replace(",", "")
     try:
         a = round(float(s), 2)
@@ -208,6 +212,8 @@ def read_csv(path, dayfirst):
     amts = [to_amount(r.get(c_amt)) for r in rows] if c_amt else []
     amts = [a for a in amts if a is not None]
     purchases_negative = bool(amts) and sum(a < 0 for a in amts) > len(amts) / 2
+    # Bank exports mix pay and refunds in the money-in rows; card exports with positive purchases don't.
+    bank = purchases_negative or not c_amt
     for i, r in enumerate(rows, 2):
         desc = (r.get(c_desc) or "").strip() if c_desc else ""
         if c_amt:
@@ -227,6 +233,9 @@ def read_csv(path, dayfirst):
                 continue
         if NOT_SPENDING.search(desc):
             skipped.append({"row": i, "why": f"not spending: {desc[:40]}"})
+            continue
+        if bank and a < 0 and not REFUND.search(desc) and categorize(clean_merchant(desc))[0] == "Other":
+            skipped.append({"row": i, "why": f"money in, not a refund: {desc[:40]}"})
             continue
         out.append({"date": r.get(c_date) if c_date else None, "merchant": desc, "amount": a,
                     "category": r.get(c_cat) if c_cat else None, "source": "csv", "_dayfirst": dayfirst})
@@ -300,7 +309,11 @@ def main():
         tags = sorted({re.sub(r"[^a-z0-9]+", "-", str(t).lower()).strip("-") for t in tags or []} - {""})
         if tags:
             e["tags"] = tags
-        share = to_amount(raw.get("share"))
+        try:
+            share = float(raw["share"]) if raw.get("share") not in (None, "") else None
+        except (TypeError, ValueError):
+            share = None
+            warnings.append(f"item {n}: could not read share {raw['share']}; use your part as 0-1 (0.5 = half)")
         if share is not None:
             if 0 < share < 1:
                 e["share"] = round(share, 4)
