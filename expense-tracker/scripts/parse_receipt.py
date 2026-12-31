@@ -20,14 +20,14 @@ MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 SYMBOLS = {"$": "USD", "₹": "INR", "£": "GBP", "€": "EUR", "¥": "JPY", "C$": "CAD", "A$": "AUD", "Rs": "INR", "Rs.": "INR"}
 CODES = {"USD", "INR", "GBP", "EUR", "CAD", "AUD", "JPY", "SGD", "AED", "CHF", "MXN"}
-MONEY = r"[-−]?\(?\s*(?:[A-Z]{3}\s*|C\$|A\$|Rs\.?\s*|[$₹£€¥]\s*)?[-−]?\d{1,3}(?:[,\s]\d{3})*(?:[.,]\d{2})\)?|[-−]?\(?\s*(?:[A-Z]{3}\s*|[$₹£€¥]\s*)?[-−]?\d+(?:[.,]\d{2})\)?"
+MONEY = r"[-−]?\(?\s*(?:[A-Z]{3}\s*|[$₹£€¥]\s*)?[-−]?\d{1,3}(?:\.\d{3})+,\d{2}\)?|[-−]?\(?\s*(?:[A-Z]{3}\s*|C\$|A\$|Rs\.?\s*|[$₹£€¥]\s*)?[-−]?\d{1,3}(?:[,\s]\d{3})*(?:[.,]\d{2})\)?|[-−]?\(?\s*(?:[A-Z]{3}\s*|[$₹£€¥]\s*)?[-−]?\d+(?:[.,]\d{2})\)?"
 
 # Words that mark the final amount, strongest first. "subtotal" and "total savings" are excluded below.
 TOTAL_KEYS = ["grand total", "amount paid", "total paid", "total charged", "order total", "amount charged",
               "balance paid", "net amount", "total amount", "total due", "amount due", "total", "balance due", "paid"]
 # Lines that mention "total" but aren't the amount paid.
 NOT_TOTAL = re.compile(r"sub\s*-?\s*total|savings|you saved|discount|items?\s+sold|total\s+(items|qty|quantity|tax|tip|before|excl)|tax\s+total|change\b|cash\s+tendered|points|tip\s+suggest|\d+\s*%", re.I)
-NOT_MERCHANT = re.compile(r"receipt|invoice|order\s*#|welcome|thank|tel|phone|www\.|http|@|store\s*#|^\d|date|time|cashier|server|table|guest|transaction|terminal|merchant id|tax invoice|gstin", re.I)
+NOT_MERCHANT = re.compile(r"receipt|confirmation|your order|invoice|order\s*#|welcome|thank|tel|phone|www\.|http|@|store\s*#|^\d|date|time|cashier|server|table|guest|transaction|terminal|merchant id|tax invoice|gstin", re.I)
 
 
 def money(s):

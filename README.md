@@ -1,6 +1,6 @@
 # Expense tracker: a Claude skill
 
-Version 1.3.0 · [Changelog](CHANGELOG.md)
+Version 1.4.0 · [Changelog](CHANGELOG.md)
 
 Send Claude a receipt, or just say what you spent. It pulls out the merchant, date, amount and category, saves it to your private **Expenses** dashboard, and tells you where your money went each month.
 
@@ -31,6 +31,8 @@ November 2026: $1,284.50 across 23 expenses, up 12% from October ($1,146.80).
 Biggest: Delta Air Lines $189.00 (Nov 3). Top merchants: Trader Joe's $210, Uber $96.
 ```
 
+- **Find any purchase.** "How much on coffee this year?" or "when did I buy the blender?" gets one line.
+- **Odd charges.** Points out possible double charges, a bill that doubled, and bank fees.
 - **Safe to spend.** "What can I still spend?" gives one daily number until month-end, after the bills that haven't landed yet.
 - **Money to get back.** Return deadlines before they close, and which friends still owe you for a shared bill.
 - **Any receipt.** Photos, PDFs, pasted text, order emails, or a quick "coffee 4.50". It reads the final total (with tax and tip, after discounts), the real purchase date, and the merchant's everyday name.
